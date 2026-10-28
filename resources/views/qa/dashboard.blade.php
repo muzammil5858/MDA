@@ -577,7 +577,9 @@
                 <table class="dash-table min-md">
                     <thead>
                         <tr>
-                            <th>QA User</th><th>Assigned Sectors</th><th>Forms in Sectors</th>
+                            <th>QA User</th><th>Assigned Sectors</th>
+<th>Assigned Blocks</th>
+                            <th>Forms in Sectors</th>
                             <th>Total Checked</th><th>Verified</th><th>Issue</th>
                         </tr>
                     </thead>
@@ -1011,20 +1013,27 @@
         const detailModal = bootstrap.Modal.getOrCreateInstance($('#dataReviewDetailModal'));
 
         function loadReviewStats() {
-            reviewBody.innerHTML = msgRow(6, 'Loading...');
+            reviewBody.innerHTML = msgRow(7, 'Loading...');
             getJson(D.routes.reviewStats)
                 .then(res => {
                     const rows = res.data || [];
-                    if (!rows.length) { reviewBody.innerHTML = msgRow(6, 'No QA users found'); return; }
+                    if (!rows.length) { reviewBody.innerHTML = msgRow(7, 'No QA users found'); return; }
                     reviewBody.innerHTML = rows.map(u => {
                         const uid = u.is_summary ? 'all' : u.id;
                         const chip = (type, label, value, variant) =>
                             `<td><span class="num-chip num-chip--${variant}" data-uid="${esc(uid)}" data-type="${type}" data-title="${esc(u.name, '')} - ${label}">${n(value)}</span></td>`;
                         return `
-                            <tr>
-                                <td><strong>${esc(u.name)}</strong></td>
-                                <td>${esc(u.sectors)}</td>
-                                ${chip('forms',   'Total Forms in Sectors', u.sector_total_forms, 'info')}
+    <tr>
+        <td><strong>${esc(u.name)}</strong></td>
+        <td>${esc(u.sectors)}</td>
+        <td>
+            <div class="assigned-blocks">
+                ${u.assigned_blocks
+                    ? esc(u.assigned_blocks)
+                    : '<span class="text-muted">No blocks assigned</span>'}
+            </div>
+        </td>
+        ${chip('forms', 'Total Forms in Sectors', u.sector_total_forms, 'info')}
                                 ${chip('checked', 'Total Checked',          u.total_checked,      'info')}
                                 ${chip('verified','Verified',               u.verified,           'ok')}
                                 ${chip('issue',   'Issue',                  u.issue,              'bad')}
@@ -1033,7 +1042,7 @@
                 })
                 .catch(err => {
                     console.error('Review stats error:', err);
-                    reviewBody.innerHTML = msgRow(6, 'Error loading data', 'text-danger');
+                    reviewBody.innerHTML = msgRow(7, 'Error loading data', 'text-danger');
                 });
         }
 

@@ -26,7 +26,9 @@ class User extends Authenticatable
         'phoneno',
         'town',
         'password',
+        'blocks',
     ];
+
 
     /**
      * The attributes that should be hidden for serialization.

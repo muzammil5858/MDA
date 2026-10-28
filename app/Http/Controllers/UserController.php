@@ -3,197 +3,250 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\LoginBiometric;
-use App\Models\Institute;
 use Spatie\Permission\Models\Role;
-use DB;
-use Hash;
-use Illuminate\Support\Arr;
-use Ramsey\Collection\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
     /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
+     * Display a listing of users.
      */
     public function index(Request $request)
     {
-        $data = User::orderBy('id','DESC')->paginate(5);
-        return view('users.index',compact('data'))
+        $data = User::orderBy('id', 'DESC')->paginate(5);
+
+        return view('users.index', compact('data'))
             ->with('i', ($request->input('page', 1) - 1) * 5);
     }
-    // public function alltehsils(Request $request,$id){
-    //     // $data = Institute::where('district_id',$id)->get();
-    //     return \response()->json($data);
-    // }
+
     /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
+     * Show the form for creating a user.
      */
     public function create()
     {
-        $roles = Role::pluck('name','name')->all();
-        return view('users.create',compact('roles'));
+        $roles = Role::pluck('name', 'name')->all();
+
+        return view('users.create', compact('roles'));
     }
 
     /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
+     * Store a newly created user.
      */
-        public function store(Request $request)
-        {
-
-
-            $data = $this->validate($request, [
-                'name' => 'required',
-                'email' => 'nullable',
-                'password' => 'required|same:confirm-password',
-                'roles' => 'required',
-                'cnic' => 'required',
-                'phoneno' => 'required|size:11',
-                'town' => 'required',
-
-            ]);
-
-
-
-            $input = $data;
-            $input['town'] = json_encode($request->town);
-            if(auth()->user()->hasRole('front-desk')){
-                $input['source'] = 'fd-'.auth()->user()->id;
-            }
-
-
-            $input['password'] = Hash::make($input['password']);
-
-
-
-            $user = User::create($input);
-            if (!empty($request->biometric)) {
-                $bio = collect(json_decode($request->biometric))->first();
-                // dd($biometric);
-                        LoginBiometric::create([
-                'cnic'        => $bio->cnic,
-                'image'       => $bio->image,
-                'code'        => $bio->code,
-                'template'    => $bio->template,
-                'device_type' => 'Secugen',
-                'status'      => $bio->status,
-                'timestamp'   => $bio->timestamp,
-            ]);
-
-    }
-            $user->assignRole($request->input('roles'));
-            if(auth()->user()->hasRole('front-desk')){
-            return redirect()->route('fd.index')
-                            ->with('success','User created successfully');
-            }
-            return redirect()->route('users.index')
-                            ->with('success','User created successfully');
-        }
-
-    /**
-     * Display the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
+    public function store(Request $request)
     {
-     //   $user = User::find($id);
-           $user = User::findOrFail($id);
-        // ✅ Decode town if it's JSON
-        if ($user->town && is_string($user->town)) {
-            $user->town = json_decode($user->town, true);
-        }
-        return view('users.show',compact('user'));
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit($id)
-    {
-        $user = User::find($id);
-
-        $roles = Role::pluck('name','name')->all();
-        // dd($roles);
-        $userRole = $user->roles->pluck('name','name')->all();
-
-        return view('users.edit',compact('user','roles','userRole'));
-    }
-
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, $id)
-    {
-
-        $this->validate($request, [
-            'name' => 'required',
-            'email' => 'required|email',
-            'password' => '',
-            'roles' => 'required',
-            'cnic' => 'required',
-            'town' => 'required',
+        $data = $this->validate($request, [
+            'name'     => 'required',
+            'email'    => 'nullable',
+            'password' => 'required|same:confirm-password',
+            'roles'    => 'required',
+            'cnic'     => 'required',
+            'phoneno'  => 'required|size:11',
+            'town'     => 'required',
         ]);
 
-        $input = $request->all();
-        // dd($input);
-        $user = User::find($id);
-        if(!empty($input['password'])){
-            $input['password'] = Hash::make($input['password']);
-        }else{
-            $input['password'] = $user->password;
-        }
+        $input = $data;
+
         $input['town'] = json_encode($request->town);
 
+        if (auth()->user()->hasRole('front-desk')) {
+            $input['source'] = 'fd-' . auth()->user()->id;
+        }
 
-        $some = $user->update([
-            'name' => $input['name'],
-            'email' => $input['email'],
-            'cnic' => $input['cnic'],
-            'town' => $input['town'],
-            'password' => $input['password'],
-        ]);
+        $input['password'] = Hash::make($input['password']);
 
-        DB::table('model_has_roles')->where('model_id',$id)->delete();
+        $user = User::create($input);
+
+        if (!empty($request->biometric)) {
+            $bio = collect(json_decode($request->biometric))->first();
+
+            if ($bio) {
+                LoginBiometric::create([
+                    'cnic'        => $bio->cnic,
+                    'image'       => $bio->image,
+                    'code'        => $bio->code,
+                    'template'    => $bio->template,
+                    'device_type' => 'Secugen',
+                    'status'      => $bio->status,
+                    'timestamp'   => $bio->timestamp,
+                ]);
+            }
+        }
 
         $user->assignRole($request->input('roles'));
 
-        if(auth()->user()->hasRole('front-desk')){
-
+        if (auth()->user()->hasRole('front-desk')) {
             return redirect()->route('fd.index')
-                            ->with('success','User updated successfully');
+                ->with('success', 'User created successfully');
         }
+
         return redirect()->route('users.index')
-                        ->with('success','User updated successfully');
+            ->with('success', 'User created successfully');
     }
 
     /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
+     * Display the specified user.
+     */
+    public function show($id)
+    {
+        $user = User::findOrFail($id);
+
+        if ($user->town && is_string($user->town)) {
+            $user->town = json_decode($user->town, true);
+        }
+
+        return view('users.show', compact('user'));
+    }
+
+    /**
+     * Show the form for editing the specified user.
+     */
+    public function edit($id)
+    {
+        $user = User::findOrFail($id);
+
+        $roles = Role::pluck('name', 'name')->all();
+
+        $userRole = $user->roles->pluck('name', 'name')->all();
+
+        return view('users.edit', compact('user', 'roles', 'userRole'));
+    }
+
+    /**
+     * Update the specified user.
+     */
+    public function update(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+
+        /*
+         * Basic validation rules.
+         */
+        $rules = [
+            'name'     => 'required|string|max:255',
+            'email'    => 'required|email',
+            'password' => 'nullable|string|min:8|same:confirm-password',
+            'roles'    => 'required|array|min:1',
+            'roles.*'  => 'required|exists:roles,name',
+            'cnic'     => 'required',
+            'town'     => 'required|array|min:1',
+            'town.*'   => 'required|integer|distinct|exists:sectors,id',
+            'blocks'   => 'required|array',
+        ];
+
+        /*
+         * Validate that every selected sector has at least
+         * one block, and every block belongs to that sector.
+         */
+        foreach ((array) $request->input('town', []) as $sectorId) {
+            $rules["blocks.$sectorId"] = 'required|array|min:1';
+
+            $rules["blocks.$sectorId.*"] = [
+                'required',
+                'integer',
+                Rule::exists('blocks', 'id')
+                    ->where(function ($query) use ($sectorId) {
+                        $query->where('sector_id', $sectorId);
+                    }),
+            ];
+        }
+
+        $messages = [
+            'name.required' => 'Please enter the user name.',
+            'email.required' => 'Please enter the email address.',
+            'email.email' => 'Please enter a valid email address.',
+            'roles.required' => 'Please select at least one role.',
+            'roles.min' => 'Please select at least one role.',
+            'cnic.required' => 'Please enter the CNIC.',
+            'town.required' => 'Please select at least one sector.',
+            'town.array' => 'Invalid sector selection.',
+            'town.min' => 'Please select at least one sector.',
+            'blocks.required' => 'Please select blocks for every selected sector.',
+            'blocks.*.required' => 'Please select at least one block for every selected sector.',
+            'blocks.*.array' => 'Invalid block selection.',
+            'blocks.*.min' => 'Please select at least one block for every selected sector.',
+            'blocks.*.*.exists' => 'The selected block does not belong to its sector.',
+            'blocks.*.*.integer' => 'Invalid block selected.',
+            'password.min' => 'The password must be at least 8 characters.',
+            'password.same' => 'Password and confirm password must match.',
+        ];
+
+        $validated = Validator::make(
+            $request->all(),
+            $rules,
+            $messages
+        )->validate();
+
+        /*
+         * Keep the current password if no new password is entered.
+         */
+        $password = $request->filled('password')
+            ? Hash::make($validated['password'])
+            : $user->password;
+
+        /*
+         * Prepare sector IDs and sector-wise block IDs.
+         */
+        $townIds = array_map('intval', $validated['town']);
+
+        $selectedBlocks = [];
+
+        foreach ($townIds as $sectorId) {
+            $selectedBlocks[$sectorId] = array_values(
+                array_unique(
+                    array_map(
+                        'intval',
+                        $validated['blocks'][$sectorId]
+                    )
+                )
+            );
+        }
+
+        /*
+         * Save user data and roles inside a transaction.
+         */
+        DB::transaction(function () use (
+            $user,
+            $validated,
+            $password,
+            $townIds,
+            $selectedBlocks
+        ) {
+            $user->update([
+                'name'     => $validated['name'],
+                'email'    => $validated['email'],
+                'cnic'     => $validated['cnic'],
+                'town'     => json_encode($townIds),
+                'blocks'   => json_encode($selectedBlocks),
+                'password' => $password,
+            ]);
+
+            $user->syncRoles($validated['roles']);
+        });
+
+        if (auth()->user()->hasRole('front-desk')) {
+            return redirect()->route('fd.index')
+                ->with('success', 'User updated successfully');
+        }
+
+        return redirect()->route('users.index')
+            ->with('success', 'User updated successfully');
+    }
+
+    /**
+     * Remove the specified user.
      */
     public function destroy($id)
     {
-        User::find($id)->delete();
+        $user = User::findOrFail($id);
+
+        $user->delete();
+
         return redirect()->route('users.index')
-                        ->with('success','User deleted successfully');
+            ->with('success', 'User deleted successfully');
     }
 }

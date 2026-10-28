@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Shuchkin\SimpleXLSXGen;
 use Illuminate\Support\Facades\Response;
 use App\Models\User;
+use App\Models\Block;
 use App\Models\Property;
 use App\Models\Schedule;
 use App\Models\Requests;
@@ -16,46 +17,45 @@ use App\Models\SmallRequest;
 use DB;
 
 class QAController extends Controller
-
 {
     /**
- * File upload filter: DB se check karta hai.
- * uploaded  => attachment maujood hai (entry_date null nahi)
- * remaining => attachment nahi hai (ya entry_date null hai)
- */
-private function applyFileFilter($query, string $type)
-{
-    $hasFile = fn($q) => $q->whereNotNull('entry_date');
+     * File upload filter: DB se check karta hai.
+     * uploaded  => attachment maujood hai (entry_date null nahi)
+     * remaining => attachment nahi hai (ya entry_date null hai)
+     */
+    private function applyFileFilter($query, string $type)
+    {
+        $hasFile = fn($q) => $q->whereNotNull('entry_date');
 
-    return $type === 'uploaded'
-        ? $query->whereHas('attachment', $hasFile)
-        : $query->whereDoesntHave('attachment', $hasFile);
-}
+        return $type === 'uploaded'
+            ? $query->whereHas('attachment', $hasFile)
+            : $query->whereDoesntHave('attachment', $hasFile);
+    }
 
     public function dashboard()
     {
         $allowedSectorIds = $this->getUserSectorIds();
         // Total properties count
-$totalProperties = Property::when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
-    ->count();
-$filesBase = fn() => Property::when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds));
+        $totalProperties = Property::when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
+            ->count();
+        $filesBase = fn() => Property::when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds));
 
-$filesUploadedCount  = $this->applyFileFilter($filesBase(), 'uploaded')->count();
-$filesRemainingCount = $this->applyFileFilter($filesBase(), 'remaining')->count();
-$entryCreationCount = \App\Models\PropertyFieldEntry::query()
-    ->whereHas('property', function ($q) use ($allowedSectorIds) {
-        $q->when($allowedSectorIds, fn ($qq) => $qq->whereIn('sector_id', $allowedSectorIds))
-          ->whereHas('attachment', fn ($a) => $a->whereNotNull('entry_date'));
-    })
-    ->count();
+        $filesUploadedCount  = $this->applyFileFilter($filesBase(), 'uploaded')->count();
+        $filesRemainingCount = $this->applyFileFilter($filesBase(), 'remaining')->count();
+        $entryCreationCount = \App\Models\PropertyFieldEntry::query()
+            ->whereHas('property', function ($q) use ($allowedSectorIds) {
+                $q->when($allowedSectorIds, fn ($qq) => $qq->whereIn('sector_id', $allowedSectorIds))
+                  ->whereHas('attachment', fn ($a) => $a->whereNotNull('entry_date'));
+            })
+            ->count();
 
 
-$categoryCounts = Property::when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
-    ->select('category')
-    ->groupBy('category')
-    ->selectRaw('category, COUNT(*) as count')
-    ->pluck('count', 'category')
-    ->toArray();
+        $categoryCounts = Property::when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
+            ->select('category')
+            ->groupBy('category')
+            ->selectRaw('category, COUNT(*) as count')
+            ->pluck('count', 'category')
+            ->toArray();
 
         $categories = ['Commercial', 'House', 'Plot'];
         $categoryData = [];
@@ -63,15 +63,15 @@ $categoryCounts = Property::when($allowedSectorIds, fn($q) => $q->whereIn('secto
             $categoryData[$category] = $categoryCounts[$category] ?? 0;
         }
 
-$sectorsList = DB::table('sectors')
-    ->when($allowedSectorIds, fn($q) => $q->whereIn('id', $allowedSectorIds))
-    ->orderBy('name', 'desc')
-    ->get(['id', 'name']);
+        $sectorsList = DB::table('sectors')
+            ->when($allowedSectorIds, fn($q) => $q->whereIn('id', $allowedSectorIds))
+            ->orderBy('name', 'desc')
+            ->get(['id', 'name']);
 
-$blocksList = DB::table('blocks')
-    ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
-    ->orderBy('name')
-    ->get(['id', 'name', 'sector_id']);
+        $blocksList = DB::table('blocks')
+            ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
+            ->orderBy('name')
+            ->get(['id', 'name', 'sector_id']);
         // Sector-wise category counts
         $sectorCategoryDataRaw = Property::whereIn('sector_id', $sectorsList->pluck('id'))
             ->select('sector_id', 'category')
@@ -472,563 +472,673 @@ $blocksList = DB::table('blocks')
     }
 
     /**
- * Entry Creation card click => date-wise grouped list.
- * Har date ki heading ke neeche us din jitne records update huay wo sab.
- */
-
-
+     * Entry Creation card click => date-wise grouped list.
+     * Har date ki heading ke neeche us din jitne records update huay wo sab.
+     */
     public function entryCreationDetails(Request $request)
-{
-    $allowedSectorIds = $this->getUserSectorIds();
+    {
+        $allowedSectorIds = $this->getUserSectorIds();
 
-    $logs = \App\Models\PropertyFieldEntry::with([
-            'property.sector',
-            'property.block',
-            'property.subBlock',
-            'property.attachment',
-            'user',
-        ])
-        ->whereHas('property', function ($q) use ($allowedSectorIds) {
-            $q->when($allowedSectorIds, fn ($qq) => $qq->whereIn('sector_id', $allowedSectorIds))
-              ->whereHas('attachment', fn ($a) => $a->whereNotNull('entry_date'));
-        })
-        ->orderByDesc('entry_date')
-        ->orderByDesc('id')
-        ->get();
+        $logs = \App\Models\PropertyFieldEntry::with([
+                'property.sector',
+                'property.block',
+                'property.subBlock',
+                'property.attachment',
+                'user',
+            ])
+            ->whereHas('property', function ($q) use ($allowedSectorIds) {
+                $q->when($allowedSectorIds, fn ($qq) => $qq->whereIn('sector_id', $allowedSectorIds))
+                  ->whereHas('attachment', fn ($a) => $a->whereNotNull('entry_date'));
+            })
+            ->orderByDesc('entry_date')
+            ->orderByDesc('id')
+            ->get();
 
-    $groups = $logs
-        ->groupBy(fn ($log) => \Carbon\Carbon::parse($log->entry_date)->format('d-m-Y'))
-        ->map(function ($dayLogs) {
-            return $dayLogs->map(function ($log) {
-                $p = $log->property;
+        $groups = $logs
+            ->groupBy(fn ($log) => \Carbon\Carbon::parse($log->entry_date)->format('d-m-Y'))
+            ->map(function ($dayLogs) {
+                return $dayLogs->map(function ($log) {
+                    $p = $log->property;
 
-                return [
-                    'plot_no'        => $p->plot_no ?? 'N/A',
-                    'application_no' => $p->application_no ?? 'N/A',
-                    'sector'         => $p->sector->name ?? 'N/A',
-                    'block'          => $p->block->name ?? 'N/A',
-                    'sub_block'      => $p->subBlock->name ?? '-',
-                    'user_name'      => $log->user->name ?? '-',
-                    'date'           => \Carbon\Carbon::parse($log->entry_date)->format('d-m-Y'),
-                    'fields_changed' => implode(', ', array_keys((array) ($log->fields_changed ?? []))),
-                    'detail_url'     => route('mdaQaDetail', $p->id),
-                ];
-            })->values()->toArray();
-        })
-        ->toArray();
+                    return [
+                        'plot_no'        => $p->plot_no ?? 'N/A',
+                        'application_no' => $p->application_no ?? 'N/A',
+                        'sector'         => $p->sector->name ?? 'N/A',
+                        'block'          => $p->block->name ?? 'N/A',
+                        'sub_block'      => $p->subBlock->name ?? '-',
+                        'user_name'      => $log->user->name ?? '-',
+                        'date'           => \Carbon\Carbon::parse($log->entry_date)->format('d-m-Y'),
+                        'fields_changed' => implode(', ', array_keys((array) ($log->fields_changed ?? []))),
+                        'detail_url'     => route('mdaQaDetail', $p->id),
+                    ];
+                })->values()->toArray();
+            })
+            ->toArray();
 
-    return response()->json([
-        'total'  => $logs->count(),
-        'groups' => $groups, // ['23-10-2026' => [rows...], '22-10-2026' => [rows...]]
-    ]);
-}
-
-
-
-
+        return response()->json([
+            'total'  => $logs->count(),
+            'groups' => $groups, // ['23-10-2026' => [rows...], '22-10-2026' => [rows...]]
+        ]);
+    }
 
     /**
- * Agar logged-in user ka role QA hai to uske assigned sectors return karo,
- * warna null (matlab koi restriction nahi, sab data dikhega)
- */
-
-
+     * Agar logged-in user ka role QA hai to uske assigned sectors return karo,
+     * warna null (matlab koi restriction nahi, sab data dikhega)
+     */
     private function getUserSectorIds($user = null)
-{
-    $user = $user ?: auth()->user();
+    {
+        $user = $user ?: auth()->user();
 
-    if ($user && $user->hasRole('QA')) {
-        $town = $user->town;
+        if ($user && $user->hasRole('QA')) {
+            $town = $user->town;
 
-        // Town assign nahi hai → koi restriction nahi, sab sectors visible
-        if (empty($town)) {
+            // Town assign nahi hai → koi restriction nahi, sab sectors visible
+            if (empty($town)) {
+                return null;
+            }
+
+            $towns = json_decode($town, true);
+
+            if (json_last_error() === JSON_ERROR_NONE && is_array($towns)) {
+                return array_map('intval', $towns);
+            }
+
+            if (is_string($town) && str_contains($town, ',')) {
+                return array_map('intval', explode(',', $town));
+            }
+
+            return [(int) $town];
+        }
+
+        return null;
+    }
+
+    /**
+     * ✅ NAYA: QA user ke admin-selected block IDs return karta hai.
+     * Null = koi restriction nahi (matlab sab blocks visible).
+     */
+    private function getUserBlockIds($user = null)
+    {
+        $user = $user ?: auth()->user();
+
+        if (!$user || !$user->hasRole('QA')) {
             return null;
         }
 
-        $towns = json_decode($town, true);
+        $savedBlocks = json_decode($user->blocks ?? '{}', true);
+
+        if (!is_array($savedBlocks) || empty($savedBlocks)) {
+            return null;
+        }
+
+        $blockIds = [];
+        foreach ($savedBlocks as $blocks) {
+            if (is_array($blocks)) {
+                $blockIds = array_merge($blockIds, array_map('intval', $blocks));
+            }
+        }
+
+        return !empty($blockIds) ? array_values(array_unique($blockIds)) : null;
+    }
+
+    /**
+     * Generic version — kisi bhi $user ke liye uske assigned sectors return karta hai
+     */
+    private function getSectorIdsForUser($user)
+    {
+        if (!$user || !$user->hasRole('QA')) {
+            return null;
+        }
+
+        $towns = json_decode($user->town, true);
 
         if (json_last_error() === JSON_ERROR_NONE && is_array($towns)) {
             return array_map('intval', $towns);
         }
 
-        if (is_string($town) && str_contains($town, ',')) {
-            return array_map('intval', explode(',', $town));
+        if (is_string($user->town) && str_contains($user->town, ',')) {
+            return array_map('intval', explode(',', $user->town));
         }
 
-        return [(int) $town];
+        return [(int) $user->town];
     }
 
-    return null;
-}
-
-
-/**
- * Generic version — kisi bhi $user ke liye uske assigned sectors return karta hai
- */
-private function getSectorIdsForUser($user)
-{
-    if (!$user || !$user->hasRole('QA')) {
-        return null;
-    }
-
-    $towns = json_decode($user->town, true);
-
-    if (json_last_error() === JSON_ERROR_NONE && is_array($towns)) {
-        return array_map('intval', $towns);
-    }
-
-    if (is_string($user->town) && str_contains($user->town, ',')) {
-        return array_map('intval', explode(',', $user->town));
-    }
-
-    return [(int) $user->town];
-}
-
-/**
- * Data Review list — sab QA users + unke checked/verified/issue stats
- */
-public function getDataReviewStats()
+    /**
+     * Data Review list — sab QA users + unke checked/verified/issue stats
+     */
+ public function getDataReviewStats()
 {
     $qaUsers = User::role('QA')->get();
 
+    /*
+    |--------------------------------------------------------------------------
+    | Step 1: Sab QA users ke assigned block IDs collect karo
+    |--------------------------------------------------------------------------
+    */
+    $userBlocks = [];
+    $allBlockIds = [];
+
+    foreach ($qaUsers as $user) {
+        $assigned = $user->blocks;
+
+        if (is_string($assigned)) {
+            $assigned = json_decode($assigned, true) ?? [];
+        }
+
+        if (!is_array($assigned)) {
+            $assigned = [];
+        }
+
+        // Blocks JSON sector-wise ho sakta hai, is liye nested IDs flatten karo.
+        $blockIds = collect($assigned)
+            ->flatten()
+            ->filter(fn ($id) => is_numeric($id))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        $userBlocks[$user->id] = $blockIds->all();
+
+        $allBlockIds = array_merge($allBlockIds, $blockIds->all());
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Step 2: Sab blocks ke names ek query mein fetch karo
+    |--------------------------------------------------------------------------
+    */
+    $blockNames = Block::whereIn('id', array_unique($allBlockIds))
+        ->orderBy('name')
+        ->pluck('name', 'id');
+
+    /*
+    |--------------------------------------------------------------------------
+    | Step 3: Data Review statistics
+    |--------------------------------------------------------------------------
+    */
     $data = [];
     $totalChecked = 0;
     $totalVerified = 0;
     $totalIssue = 0;
-    $summaryRowIndex = null; // us row ka index jahan sectors = 'All' hai
+    $summaryRowIndex = null;
 
-    foreach ($qaUsers as $index => $user) {
+    foreach ($qaUsers as $user) {
         $sectorIds = $this->getUserSectorIds($user);
-        $userTotalChecked = Property::whereHas('qaStatus', fn($q) => $q->where('user_id', $user->id))->count();
 
-$userVerifiedCount = Property::whereHas('qaStatus', fn($q) =>
-    $q->where('user_id', $user->id)->where('status', 1))->count();
+        $userTotalChecked = Property::whereHas('qaStatus', function ($q) use ($user) {
+            $q->where('user_id', $user->id);
+        })->count();
 
-$userIssueCount = Property::whereHas('qaStatus', fn($q) =>
-    $q->where('user_id', $user->id)->where('status', 0))->count();
+        $userVerifiedCount = Property::whereHas('qaStatus', function ($q) use ($user) {
+            $q->where('user_id', $user->id)
+              ->where('status', 1);
+        })->count();
 
-        // $userTotalChecked = DB::table('qa_properties')
-        //     ->where('user_id', $user->id)
-        //     ->count();
+        $userIssueCount = Property::whereHas('qaStatus', function ($q) use ($user) {
+            $q->where('user_id', $user->id)
+              ->where('status', 0);
+        })->count();
 
-        // $userVerifiedCount = DB::table('qa_properties')
-        //     ->where('user_id', $user->id)
-        //     ->where('status', 1)
-        //     ->count();
+        $sectorTotalForms = Property::when(
+            $sectorIds,
+            fn ($q) => $q->whereIn('sector_id', $sectorIds)
+        )->count();
 
-        // $userIssueCount = DB::table('qa_properties')
-        //     ->where('user_id', $user->id)
-        //     ->where('status', 0)
-        //     ->count();
-
-        $sectorTotalForms = Property::when($sectorIds, fn($q) => $q->whereIn('sector_id', $sectorIds))
-            ->count();
-
+        /*
+        |--------------------------------------------------------------------------
+        | Assigned sector names
+        |--------------------------------------------------------------------------
+        */
         if ($sectorIds === null) {
             $sectorsLabel = 'All';
-            $summaryRowIndex = count($data); // ye row summary bane gi
+            $summaryRowIndex = count($data);
         } else {
             $sectorNames = DB::table('sectors')
                 ->whereIn('id', $sectorIds)
                 ->orderBy('name')
                 ->pluck('name');
-            $sectorsLabel = $sectorNames->isNotEmpty() ? $sectorNames->implode(', ') : '-';
+
+            $sectorsLabel = $sectorNames->isNotEmpty()
+                ? $sectorNames->implode(', ')
+                : '-';
         }
 
+        /*
+        |--------------------------------------------------------------------------
+        | Assigned block names
+        |--------------------------------------------------------------------------
+        */
+        $assignedBlockIds = $userBlocks[$user->id] ?? [];
+
+        $assignedBlocks = collect($assignedBlockIds)
+            ->map(fn ($id) => $blockNames[$id] ?? null)
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->implode(', ');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Add user row
+        |--------------------------------------------------------------------------
+        */
         $data[] = [
             'id'                 => $user->id,
             'name'               => $user->name,
             'sectors'            => $sectorsLabel,
+            'assigned_blocks'    => $assignedBlocks,
             'sector_total_forms' => $sectorTotalForms,
             'total_checked'      => $userTotalChecked,
             'verified'           => $userVerifiedCount,
             'issue'              => $userIssueCount,
             'is_summary'         => false,
-
         ];
 
-        $totalChecked  += $userTotalChecked;
+        $totalChecked += $userTotalChecked;
         $totalVerified += $userVerifiedCount;
-        $totalIssue    += $userIssueCount;
+        $totalIssue += $userIssueCount;
     }
 
-    // Jis row ka sectors = 'All' hai (matlab town empty), usi ki columns mein grand total dal do
+    /*
+    |--------------------------------------------------------------------------
+    | Grand totals: "All" summary row
+    |--------------------------------------------------------------------------
+    */
     if ($summaryRowIndex !== null) {
         $data[$summaryRowIndex]['total_checked'] = $totalChecked;
-        $data[$summaryRowIndex]['verified']      = $totalVerified;
-        $data[$summaryRowIndex]['issue']         = $totalIssue;
-         $data[$summaryRowIndex]['is_summary']    = true;   // <-- naya
-    }
-
-    return response()->json(['data' => $data]);
-}
-
-public function getDataReviewDetails(Request $request)
-{
-    $type   = $request->get('type');     // forms | checked | verified | issue
-    $userId = $request->get('user_id');  // specific user id, ya 'all'
-
-    $query = Property::with(['sector', 'block', 'qaStatus.user']);
-
-    if ($userId && $userId !== 'all') {
-
-        $user = User::find($userId);
-        $sectorIds = $this->getUserSectorIds($user);
-
-        switch ($type) {
-            case 'forms':
-                $query->when($sectorIds, fn($q) => $q->whereIn('sector_id', $sectorIds));
-                break;
-            case 'checked':
-                $query->whereHas('qaStatus', fn($q) => $q->where('user_id', $userId));
-                break;
-            case 'verified':
-                $query->whereHas('qaStatus', fn($q) => $q->where('user_id', $userId)->where('status', 1));
-                break;
-            case 'issue':
-                $query->whereHas('qaStatus', fn($q) => $q->where('user_id', $userId)->where('status', 0));
-                break;
-        }
-
-    } else {
-        // "All" / summary row
-        switch ($type) {
-            case 'forms':
-                // koi filter nahi — sab properties
-                break;
-            case 'checked':
-                $query->whereHas('qaStatus');
-                break;
-            case 'verified':
-                $query->whereHas('qaStatus', fn($q) => $q->where('status', 1));
-                break;
-            case 'issue':
-                $query->whereHas('qaStatus', fn($q) => $q->where('status', 0));
-                break;
-        }
-    }
-
-    $data = $query->latest()->get()->map(function ($p) {
-        return [
-            'id'              => $p->id,
-            'applicant_name'  => $p->applicant_name ?? 'N/A',
-            'application_no'  => $p->application_no ?? 'N/A',
-            'plot_no'         => $p->plot_no ?? 'N/A',
-            'sector'          => $p->sector->name ?? 'N/A',
-            'block'           => $p->block->name ?? 'N/A',
-            'status'          => $p->qaStatus
-                                    ? ($p->qaStatus->status == 1 ? 'QA Done' : ($p->qaStatus->issue ?? 'Having Issue'))
-                                    : 'Pending',
-            'checked_by'      => $p->qaStatus->user->name ?? '-',
-            'detail_url'      => route('mdaQaDetail', $p->id),
-        ];
-    });
-
-    return response()->json(['data' => $data]);
-}
-    // In QAController.php - Add this method for paginated sector-wise detail
-
-// In QAController.php - getSectorWiseDetails method
-public function getSectorWiseDetails(Request $request)
-{
-    $perPage = $request->get('per_page', 10);
-    $page = $request->get('page', 1);
-    $search = $request->get('search', '');
-    $allowedSectorIds = $this->getUserSectorIds();
-
-    // Get sectors with pagination - EXCLUDE unknown sectors
-    $sectorsQuery = DB::table('sectors')
-        ->where('name', 'NOT LIKE', '%unknown%')
-        ->where('name', 'NOT LIKE', '%Unknown%')
-        ->where('name', 'NOT LIKE', '%UNKNOWN%')
-                ->when($allowedSectorIds, fn($q) => $q->whereIn('id', $allowedSectorIds))
-        ->orderBy('name')
-        ->when($search, function ($query, $search) {
-            return $query->where('name', 'LIKE', "%{$search}%");
-        });
-
-    $totalSectors = $sectorsQuery->count();
-    $sectors = $sectorsQuery->skip(($page - 1) * $perPage)
-        ->take($perPage)
-        ->get();
-
-    $sectorIds = $sectors->pluck('id')->toArray();
-
-    if (empty($sectorIds)) {
-        return response()->json([
-            'data' => [],
-            'total' => 0,
-            'per_page' => $perPage,
-            'current_page' => $page,
-            'last_page' => 1,
-        ]);
-    }
-
-    // Get properties count by sector
-    $propertyCounts = DB::table('properties')
-        ->select('sector_id', DB::raw('COUNT(*) as total'))
-        ->whereIn('sector_id', $sectorIds)
-        ->groupBy('sector_id')
-        ->pluck('total', 'sector_id');
-
-    // Get category breakdown by sector
-    $categoryData = DB::table('properties')
-        ->select('sector_id', 'category', DB::raw('COUNT(*) as count'))
-        ->whereIn('sector_id', $sectorIds)
-        ->groupBy('sector_id', 'category')
-        ->get()
-        ->groupBy('sector_id');
-
-    // Get block wise details for each sector
-    $blockData = DB::table('blocks')
-        ->join('properties', 'blocks.id', '=', 'properties.block_id')
-        ->select(
-            'blocks.sector_id',
-            'blocks.name as block_name',
-            DB::raw('COUNT(properties.id) as total_properties'),
-            DB::raw('SUM(CASE WHEN properties.category = "Plot" THEN 1 ELSE 0 END) as plot_count'),
-            DB::raw('SUM(CASE WHEN properties.category = "House" THEN 1 ELSE 0 END) as house_count'),
-            DB::raw('SUM(CASE WHEN properties.category = "Commercial" THEN 1 ELSE 0 END) as commercial_count')
-        )
-        ->whereIn('blocks.sector_id', $sectorIds)
-        ->groupBy('blocks.sector_id', 'blocks.name')
-        ->get()
-        ->groupBy('sector_id');
-
-    // Format the response
-    $sectorWiseDetails = [];
-    foreach ($sectors as $sector) {
-        $sectorId = $sector->id;
-        $sectorName = $sector->name;
-
-        $totalProperties = $propertyCounts[$sectorId] ?? 0;
-
-        $plotCount = 0;
-        $houseCount = 0;
-        $commercialCount = 0;
-
-        if (isset($categoryData[$sectorId])) {
-            foreach ($categoryData[$sectorId] as $cat) {
-                $category = ucfirst(strtolower($cat->category));
-                if ($category === 'Plot') $plotCount = $cat->count;
-                elseif ($category === 'House') $houseCount = $cat->count;
-                elseif ($category === 'Commercial') $commercialCount = $cat->count;
-            }
-        }
-
-        $blocks = [];
-        $blockOrder = [];
-
-        if (isset($blockData[$sectorId])) {
-            foreach ($blockData[$sectorId] as $block) {
-                $blocks[] = [
-                    'block' => $block->block_name,
-                    'total_properties' => $block->total_properties,
-                    'plot_count' => $block->plot_count,
-                    'house_count' => $block->house_count,
-                    'commercial_count' => $block->commercial_count,
-                ];
-                $blockOrder[] = $block->block_name;
-            }
-        }
-
-        $sectorWiseDetails[] = [
-            'id' => $sectorId,
-            'name' => $sectorName,
-            'total_properties' => $totalProperties,
-            'plot_count' => $plotCount,
-            'house_count' => $houseCount,
-            'commercial_count' => $commercialCount,
-            'block_data' => $blocks,
-            'block_order' => $blockOrder,
-        ];
+        $data[$summaryRowIndex]['verified'] = $totalVerified;
+        $data[$summaryRowIndex]['issue'] = $totalIssue;
+        $data[$summaryRowIndex]['is_summary'] = true;
     }
 
     return response()->json([
-        'data' => $sectorWiseDetails,
-        'total' => $totalSectors,
-        'per_page' => $perPage,
-        'current_page' => $page,
-        'last_page' => ceil($totalSectors / $perPage),
+        'data' => $data,
     ]);
 }
 
+    public function getDataReviewDetails(Request $request)
+    {
+        $type   = $request->get('type');     // forms | checked | verified | issue
+        $userId = $request->get('user_id');  // specific user id, ya 'all'
 
-// Sirf wo properties jin ki attachment entry_date mojood ho
-public function propertyList()
-{
-    $heading = "Mirpur Development Authority";
-    $allowedSectorIds = $this->getUserSectorIds();
+        $query = Property::with(['sector', 'block', 'qaStatus.user']);
 
-    // ✅ QA user ke assigned sectors ke names
-    $sectorNames = collect();
-    if ($allowedSectorIds) {
-        $sectorNames = DB::table('sectors')
-            ->whereIn('id', $allowedSectorIds)
-            ->orderBy('name')
-            ->pluck('name');
+        if ($userId && $userId !== 'all') {
+
+            $user = User::find($userId);
+            $sectorIds = $this->getUserSectorIds($user);
+
+            switch ($type) {
+                case 'forms':
+                    $query->when($sectorIds, fn($q) => $q->whereIn('sector_id', $sectorIds));
+                    break;
+                case 'checked':
+                    $query->whereHas('qaStatus', fn($q) => $q->where('user_id', $userId));
+                    break;
+                case 'verified':
+                    $query->whereHas('qaStatus', fn($q) => $q->where('user_id', $userId)->where('status', 1));
+                    break;
+                case 'issue':
+                    $query->whereHas('qaStatus', fn($q) => $q->where('user_id', $userId)->where('status', 0));
+                    break;
+            }
+
+        } else {
+            // "All" / summary row
+            switch ($type) {
+                case 'forms':
+                    // koi filter nahi — sab properties
+                    break;
+                case 'checked':
+                    $query->whereHas('qaStatus');
+                    break;
+                case 'verified':
+                    $query->whereHas('qaStatus', fn($q) => $q->where('status', 1));
+                    break;
+                case 'issue':
+                    $query->whereHas('qaStatus', fn($q) => $q->where('status', 0));
+                    break;
+            }
+        }
+
+        $data = $query->latest()->get()->map(function ($p) {
+            return [
+                'id'              => $p->id,
+                'applicant_name'  => $p->applicant_name ?? 'N/A',
+                'application_no'  => $p->application_no ?? 'N/A',
+                'plot_no'         => $p->plot_no ?? 'N/A',
+                'sector'          => $p->sector->name ?? 'N/A',
+                'block'           => $p->block->name ?? 'N/A',
+                'status'          => $p->qaStatus
+                                        ? ($p->qaStatus->status == 1 ? 'QA Done' : ($p->qaStatus->issue ?? 'Having Issue'))
+                                        : 'Pending',
+                'checked_by'      => $p->qaStatus->user->name ?? '-',
+                'detail_url'      => route('mdaQaDetail', $p->id),
+            ];
+        });
+
+        return response()->json(['data' => $data]);
     }
 
-    $data = Property::with(['sector', 'block', 'subBlock', 'attachment'])
-        ->whereHas('attachment', function ($q) {
-            $q->whereNotNull('entry_date');
-        })
-        ->whereDoesntHave('qaStatus')
-        ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
-        ->get()
-        ->sortBy(fn ($property) => [
-            $property->sector->name ?? '',
-            $property->block->name ?? '',
-            $property->subBlock->name ?? '',
-            $property->application_no ?? '',
-        ])
-        ->values();
+    // In QAController.php - Add this method for paginated sector-wise detail
+    public function getSectorWiseDetails(Request $request)
+    {
+        $perPage = $request->get('per_page', 10);
+        $page = $request->get('page', 1);
+        $search = $request->get('search', '');
+        $allowedSectorIds = $this->getUserSectorIds();
 
-    return view('qa.mdaqaproperty', compact('data', 'heading', 'sectorNames'));
-}
-
-
-// Sirf QA verified (status = 1) properties
-public function mdaQaList()
-{
-    $heading = "MDA QA List (Verified)";
-    $allowedSectorIds = $this->getUserSectorIds();
-
-    $sectorNames = collect();
-    if ($allowedSectorIds) {
-        $sectorNames = DB::table('sectors')
-            ->whereIn('id', $allowedSectorIds)
+        // Get sectors with pagination - EXCLUDE unknown sectors
+        $sectorsQuery = DB::table('sectors')
+            ->where('name', 'NOT LIKE', '%unknown%')
+            ->where('name', 'NOT LIKE', '%Unknown%')
+            ->where('name', 'NOT LIKE', '%UNKNOWN%')
+                    ->when($allowedSectorIds, fn($q) => $q->whereIn('id', $allowedSectorIds))
             ->orderBy('name')
-            ->pluck('name');
-    }
+            ->when($search, function ($query, $search) {
+                return $query->where('name', 'LIKE', "%{$search}%");
+            });
 
-    $data = Property::with(['sector', 'block', 'subBlock', 'attachment', 'qaStatus'])
-        ->whereHas('qaStatus', function ($q) {
-            $q->where('status', 1);
-        })
-        ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
-        ->get()
-        ->sortBy(fn ($property) => [
-            $property->sector->name ?? '',
-            $property->block->name ?? '',
-            $property->subBlock->name ?? '',
-            $property->application_no ?? '',
-        ])
-        ->values();
+        $totalSectors = $sectorsQuery->count();
+        $sectors = $sectorsQuery->skip(($page - 1) * $perPage)
+            ->take($perPage)
+            ->get();
 
-    return view('qa.mdaQaList', compact('data', 'heading', 'sectorNames'));
-}
-public function mdaIncompleteaList()
-{
-    $heading = "MDA QA List (Having Issue)";
-    $allowedSectorIds = $this->getUserSectorIds();
+        $sectorIds = $sectors->pluck('id')->toArray();
 
-    $sectorNames = collect();
-    if ($allowedSectorIds) {
-        $sectorNames = DB::table('sectors')
-            ->whereIn('id', $allowedSectorIds)
-            ->orderBy('name')
-            ->pluck('name');
-    }
+        if (empty($sectorIds)) {
+            return response()->json([
+                'data' => [],
+                'total' => 0,
+                'per_page' => $perPage,
+                'current_page' => $page,
+                'last_page' => 1,
+            ]);
+        }
 
-    $data = Property::with(['sector', 'block', 'subBlock', 'attachment', 'qaStatus.user'])
-        ->whereHas('qaStatus', function ($q) {
-            $q->where('status', 0);
-        })
-        ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
-        ->get()
-        ->sortBy(fn ($property) => [
-            $property->sector->name ?? '',
-            $property->block->name ?? '',
-            $property->subBlock->name ?? '',
-            $property->application_no ?? '',
-        ])
-        ->values();
+        // Get properties count by sector
+        $propertyCounts = DB::table('properties')
+            ->select('sector_id', DB::raw('COUNT(*) as total'))
+            ->whereIn('sector_id', $sectorIds)
+            ->groupBy('sector_id')
+            ->pluck('total', 'sector_id');
 
-    return view('qa.mdaQaIncomplete', compact('data', 'heading', 'sectorNames'));
-}
-public function mdaQaDetail($id)
-{
-    $allowedSectorIds = $this->getUserSectorIds();
-    $property = Property::with([
-        'sector',
-        'block',
-        'payment',
-        'attachment',
-        'plotHistories',
-        'qaStatus',
-    ])
-        // ✅ Agar QA user hai aur uski property allowed sectors mein nahi, to 403
-    ->when($allowedSectorIds, function ($q) use ($allowedSectorIds) {
-        $q->whereIn('sector_id', $allowedSectorIds);
-    })
-    ->findOrFail($id);
+        // Get category breakdown by sector
+        $categoryData = DB::table('properties')
+            ->select('sector_id', 'category', DB::raw('COUNT(*) as count'))
+            ->whereIn('sector_id', $sectorIds)
+            ->groupBy('sector_id', 'category')
+            ->get()
+            ->groupBy('sector_id');
 
-    return view('qa.mdaQaDetail', compact('property'));
-}
+        // Get block wise details for each sector
+        $blockData = DB::table('blocks')
+            ->join('properties', 'blocks.id', '=', 'properties.block_id')
+            ->select(
+                'blocks.sector_id',
+                'blocks.name as block_name',
+                DB::raw('COUNT(properties.id) as total_properties'),
+                DB::raw('SUM(CASE WHEN properties.category = "Plot" THEN 1 ELSE 0 END) as plot_count'),
+                DB::raw('SUM(CASE WHEN properties.category = "House" THEN 1 ELSE 0 END) as house_count'),
+                DB::raw('SUM(CASE WHEN properties.category = "Commercial" THEN 1 ELSE 0 END) as commercial_count')
+            )
+            ->whereIn('blocks.sector_id', $sectorIds)
+            ->groupBy('blocks.sector_id', 'blocks.name')
+            ->get()
+            ->groupBy('sector_id');
 
-public function storeQA(Request $request)
-{
-    $validated = $request->validate([
-        'property_id' => 'required|exists:properties,id',
-        'qa_status'   => 'required|in:qa_done,having_issue',
-        'value'       => 'required_if:qa_status,having_issue|nullable|string|max:255',
-        'remarks'     => 'nullable|string|max:2000',
-    ]);
-        // ✅ Security: Check karo property QA user ke assigned sector mein hai
-    $allowedSectorIds = $this->getUserSectorIds();
-    $property = Property::when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
-        ->find($validated['property_id']);
+        // Format the response
+        $sectorWiseDetails = [];
+        foreach ($sectors as $sector) {
+            $sectorId = $sector->id;
+            $sectorName = $sector->name;
 
-    if (!$property) {
+            $totalProperties = $propertyCounts[$sectorId] ?? 0;
+
+            $plotCount = 0;
+            $houseCount = 0;
+            $commercialCount = 0;
+
+            if (isset($categoryData[$sectorId])) {
+                foreach ($categoryData[$sectorId] as $cat) {
+                    $category = ucfirst(strtolower($cat->category));
+                    if ($category === 'Plot') $plotCount = $cat->count;
+                    elseif ($category === 'House') $houseCount = $cat->count;
+                    elseif ($category === 'Commercial') $commercialCount = $cat->count;
+                }
+            }
+
+            $blocks = [];
+            $blockOrder = [];
+
+            if (isset($blockData[$sectorId])) {
+                foreach ($blockData[$sectorId] as $block) {
+                    $blocks[] = [
+                        'block' => $block->block_name,
+                        'total_properties' => $block->total_properties,
+                        'plot_count' => $block->plot_count,
+                        'house_count' => $block->house_count,
+                        'commercial_count' => $block->commercial_count,
+                    ];
+                    $blockOrder[] = $block->block_name;
+                }
+            }
+
+            $sectorWiseDetails[] = [
+                'id' => $sectorId,
+                'name' => $sectorName,
+                'total_properties' => $totalProperties,
+                'plot_count' => $plotCount,
+                'house_count' => $houseCount,
+                'commercial_count' => $commercialCount,
+                'block_data' => $blocks,
+                'block_order' => $blockOrder,
+            ];
+        }
+
         return response()->json([
-            'success' => false,
-            'message' => 'You are not authorized to update this property.',
-        ], 403);
-    }
-
-    try {
-        DB::table('qa_properties')->updateOrInsert(
-            ['property_id' => $validated['property_id']],
-            [
-                'user_id'    => auth()->id(),
-                'status'     => $validated['qa_status'] === 'qa_done' ? 1 : 0,
-                'issue'      => $validated['value'] ?? null,
-                'remarks'    => $validated['remarks'] ?? null,
-                'updated_at' => now(),
-                'created_at' => now(),
-            ]
-        );
-
-        return response()->json([
-            'success'  => true,
-            'message'  => 'QA status submitted successfully.',
-            'redirect' => route('mdaqaproperty'),
+            'data' => $sectorWiseDetails,
+            'total' => $totalSectors,
+            'per_page' => $perPage,
+            'current_page' => $page,
+            'last_page' => ceil($totalSectors / $perPage),
         ]);
-
-    } catch (\Exception $e) {
-        \Log::error('QA Store Error: ' . $e->getMessage());
-
-        return response()->json([
-            'success' => false,
-            'message' => 'Something went wrong while submitting QA status. Please try again.',
-        ], 500);
     }
-}
 
+    /**
+     * ✅ UPDATED: Sirf wo properties jin ki attachment entry_date mojood ho
+     * aur jo user ke admin-selected blocks mein aati hon.
+     * Header par sector-wise block names show honge (sector names ki jagah).
+     */
+    public function propertyList()
+    {
+        $heading          = "Mirpur Development Authority";
+        $allowedSectorIds = $this->getUserSectorIds();
+        $allowedBlockIds  = $this->getUserBlockIds();
 
+        /* ---------- Header ke liye: Sector-wise admin-selected blocks ---------- */
+        $blockDetails = [];
 
-    // public function qaFiles()
-    // {
-    //     $data = collect();
-    //     return view('qa.filelist', compact("data"));
-    // }
+        if ($allowedSectorIds) {
+            $user        = auth()->user();
+            $savedBlocks = json_decode($user->blocks ?? '{}', true);
 
-    // public function entryFiles()
-    // {
-    //     $data = collect();
-    //     return view('qa.filelist1', compact("data"));
-    // }
+            $sectorMap = DB::table('sectors')
+                ->whereIn('id', $allowedSectorIds)
+                ->pluck('name', 'id');
+
+            if (is_array($savedBlocks) && !empty($savedBlocks)) {
+                foreach ($savedBlocks as $sectorId => $blockIds) {
+                    // Sirf wahi sectors jinke liye user allowed hai
+                    if (!in_array((int) $sectorId, $allowedSectorIds, true)) {
+                        continue;
+                    }
+
+                    $sectorName = $sectorMap[$sectorId] ?? ('Sector ' . $sectorId);
+
+                    $names = DB::table('blocks')
+                        ->whereIn('id', (array) $blockIds)
+                        ->orderBy('name')
+                        ->pluck('name')
+                        ->implode(', ');
+
+                    if ($names !== '') {
+                        $blockDetails[$sectorName] = $names;
+                    }
+                }
+            }
+        }
+
+        /* ---------- Properties query (sector + block filter) ---------- */
+        $data = Property::with(['sector', 'block', 'subBlock', 'attachment'])
+            ->whereHas('attachment', function ($q) {
+                $q->whereNotNull('entry_date');
+            })
+            ->whereDoesntHave('qaStatus')
+            ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
+            ->when($allowedBlockIds,  fn($q) => $q->whereIn('block_id', $allowedBlockIds))
+            ->get()
+            ->sortBy(fn ($property) => [
+                $property->sector->name ?? '',
+                $property->block->name ?? '',
+                $property->subBlock->name ?? '',
+                $property->application_no ?? '',
+            ])
+            ->values();
+
+        return view('qa.mdaqaproperty', compact('data', 'heading', 'blockDetails'));
+    }
+
+    // Sirf QA verified (status = 1) properties
+    public function mdaQaList()
+    {
+        $heading = "MDA QA List (Verified)";
+        $allowedSectorIds = $this->getUserSectorIds();
+
+        $sectorNames = collect();
+        if ($allowedSectorIds) {
+            $sectorNames = DB::table('sectors')
+                ->whereIn('id', $allowedSectorIds)
+                ->orderBy('name')
+                ->pluck('name');
+        }
+
+        $data = Property::with(['sector', 'block', 'subBlock', 'attachment', 'qaStatus'])
+            ->whereHas('qaStatus', function ($q) {
+                $q->where('status', 1);
+            })
+            ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
+            ->get()
+            ->sortBy(fn ($property) => [
+                $property->sector->name ?? '',
+                $property->block->name ?? '',
+                $property->subBlock->name ?? '',
+                $property->application_no ?? '',
+            ])
+            ->values();
+
+        return view('qa.mdaQaList', compact('data', 'heading', 'sectorNames'));
+    }
+
+    public function mdaIncompleteaList()
+    {
+        $heading = "MDA QA List (Having Issue)";
+        $allowedSectorIds = $this->getUserSectorIds();
+
+        $sectorNames = collect();
+        if ($allowedSectorIds) {
+            $sectorNames = DB::table('sectors')
+                ->whereIn('id', $allowedSectorIds)
+                ->orderBy('name')
+                ->pluck('name');
+        }
+
+        $data = Property::with(['sector', 'block', 'subBlock', 'attachment', 'qaStatus.user'])
+            ->whereHas('qaStatus', function ($q) {
+                $q->where('status', 0);
+            })
+            ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
+            ->get()
+            ->sortBy(fn ($property) => [
+                $property->sector->name ?? '',
+                $property->block->name ?? '',
+                $property->subBlock->name ?? '',
+                $property->application_no ?? '',
+            ])
+            ->values();
+
+        return view('qa.mdaQaIncomplete', compact('data', 'heading', 'sectorNames'));
+    }
+
+    public function mdaQaDetail($id)
+    {
+        $allowedSectorIds = $this->getUserSectorIds();
+        $property = Property::with([
+            'sector',
+            'block',
+            'payment',
+            'attachment',
+            'plotHistories',
+            'qaStatus',
+        ])
+            // ✅ Agar QA user hai aur uski property allowed sectors mein nahi, to 403
+        ->when($allowedSectorIds, function ($q) use ($allowedSectorIds) {
+            $q->whereIn('sector_id', $allowedSectorIds);
+        })
+        ->findOrFail($id);
+
+        return view('qa.mdaQaDetail', compact('property'));
+    }
+
+    public function storeQA(Request $request)
+    {
+        $validated = $request->validate([
+            'property_id' => 'required|exists:properties,id',
+            'qa_status'   => 'required|in:qa_done,having_issue',
+            'value'       => 'required_if:qa_status,having_issue|nullable|string|max:255',
+            'remarks'     => 'nullable|string|max:2000',
+        ]);
+            // ✅ Security: Check karo property QA user ke assigned sector mein hai
+        $allowedSectorIds = $this->getUserSectorIds();
+        $property = Property::when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
+            ->find($validated['property_id']);
+
+        if (!$property) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You are not authorized to update this property.',
+            ], 403);
+        }
+
+        try {
+            DB::table('qa_properties')->updateOrInsert(
+                ['property_id' => $validated['property_id']],
+                [
+                    'user_id'    => auth()->id(),
+                    'status'     => $validated['qa_status'] === 'qa_done' ? 1 : 0,
+                    'issue'      => $validated['value'] ?? null,
+                    'remarks'    => $validated['remarks'] ?? null,
+                    'updated_at' => now(),
+                    'created_at' => now(),
+                ]
+            );
+
+            return response()->json([
+                'success'  => true,
+                'message'  => 'QA status submitted successfully.',
+                'redirect' => route('mdaqaproperty'),
+            ]);
+
+        } catch (\Exception $e) {
+            \Log::error('QA Store Error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Something went wrong while submitting QA status. Please try again.',
+            ], 500);
+        }
+    }
 
     public function excel(Request $request)
     {
@@ -1093,22 +1203,6 @@ public function storeQA(Request $request)
 
         return view('qa.mdhaqalist', compact('data', 'heading'));
     }
-
-    // public function propertyList()
-    // {
-    //     $heading = "Mirpur Development Authority";
-    //     $data = DB::table('properties')
-    //         ->select(
-    //             'properties.id',
-    //             'properties.plot_no',
-    //             'sectors.name as sector',
-    //             'properties.sector_id'
-    //         )
-    //         ->leftJoin('sectors', 'sectors.id', '=', 'properties.sector_id')
-    //         ->get();
-
-    //     return view('qa.mdhaqalist', compact('data', 'heading'));
-    // }
 
     public function scheduleAppointment()
     {
@@ -1235,57 +1329,54 @@ public function storeQA(Request $request)
         return redirect()->back();
     }
 
+    public function filesStatus(Request $request, $type)
+    {
+        abort_unless(in_array($type, ['uploaded', 'remaining']), 404);
 
+        $allowedSectorIds = $this->getUserSectorIds();
 
+        $query = Property::with(['sector', 'block', 'attachment'])
+            ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds));
 
-public function filesStatus(Request $request, $type)
-{
-    abort_unless(in_array($type, ['uploaded', 'remaining']), 404);
+        $query = $this->applyFileFilter($query, $type);
 
-    $allowedSectorIds = $this->getUserSectorIds();
+        $paginator = $query->latest()->paginate(10);
 
-    $query = Property::with(['sector', 'block', 'attachment'])
-        ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds));
+        // Is page ki properties ke user_id se names ek hi query mein
+        $userIds = $paginator->getCollection()->pluck('user_id')->filter()->unique()->values();
+        $users   = User::whereIn('id', $userIds)->pluck('name', 'id');
 
-    $query = $this->applyFileFilter($query, $type);
+        $rows = $paginator->getCollection()->map(function ($p) use ($users) {
+            $att = $p->attachment;
+            if ($att instanceof \Illuminate\Support\Collection) {
+                $att = $att->first();
+            }
 
-    $paginator = $query->latest()->paginate(10);
+            $name = $p->user_id ? ($users[$p->user_id] ?? null) : null;
 
-    // Is page ki properties ke user_id se names ek hi query mein
-    $userIds = $paginator->getCollection()->pluck('user_id')->filter()->unique()->values();
-    $users   = User::whereIn('id', $userIds)->pluck('name', 'id');
+            return [
+                'id'             => $p->id,
+                'applicant_name' => $p->applicant_name ?? 'N/A',
+                'application_no' => $p->application_no ?? 'N/A',
+                'plot_no'        => $p->plot_no ?? 'N/A',
+                'sector'         => $p->sector->name ?? 'N/A',
+                'block'          => $p->block->name ?? 'N/A',
+                'uploaded_by'    => $name ? explode(' ', trim($name))[0] : '-',
+                'uploaded_at'    => optional($att)->entry_date
+                                        ? \Carbon\Carbon::parse($att->entry_date)->format('d-m-Y')
+                                        : '-',
+                'detail_url'     => route('mdaQaDetail', $p->id),
+            ];
+        });
 
-    $rows = $paginator->getCollection()->map(function ($p) use ($users) {
-        $att = $p->attachment;
-        if ($att instanceof \Illuminate\Support\Collection) {
-            $att = $att->first();
-        }
-
-        $name = $p->user_id ? ($users[$p->user_id] ?? null) : null;
-
-        return [
-            'id'             => $p->id,
-            'applicant_name' => $p->applicant_name ?? 'N/A',
-            'application_no' => $p->application_no ?? 'N/A',
-            'plot_no'        => $p->plot_no ?? 'N/A',
-            'sector'         => $p->sector->name ?? 'N/A',
-            'block'          => $p->block->name ?? 'N/A',
-            'uploaded_by'    => $name ? explode(' ', trim($name))[0] : '-',
-            'uploaded_at'    => optional($att)->entry_date
-                                    ? \Carbon\Carbon::parse($att->entry_date)->format('d-m-Y')
-                                    : '-',
-            'detail_url'     => route('mdaQaDetail', $p->id),
-        ];
-    });
-
-    return response()->json([
-        'data'         => $rows,
-        'total'        => $paginator->total(),
-        'per_page'     => $paginator->perPage(),
-        'current_page' => $paginator->currentPage(),
-        'last_page'    => $paginator->lastPage(),
-    ]);
-}
+        return response()->json([
+            'data'         => $rows,
+            'total'        => $paginator->total(),
+            'per_page'     => $paginator->perPage(),
+            'current_page' => $paginator->currentPage(),
+            'last_page'    => $paginator->lastPage(),
+        ]);
+    }
 
     public function DDverify($id, $type)
     {
@@ -1412,15 +1503,16 @@ public function filesStatus(Request $request, $type)
                 ->with('error', 'Error loading transaction history');
         }
     }
-    public function uploadedFiles(Request $request)
-{
-    $files = YourModel::where('status', 'uploaded')->paginate(10);
-    return response()->json($files);
-}
 
-public function remainingFiles(Request $request)
-{
-    $files = YourModel::where('status', 'remaining')->paginate(10);
-    return response()->json($files);
-}
+    public function uploadedFiles(Request $request)
+    {
+        $files = YourModel::where('status', 'uploaded')->paginate(10);
+        return response()->json($files);
+    }
+
+    public function remainingFiles(Request $request)
+    {
+        $files = YourModel::where('status', 'remaining')->paginate(10);
+        return response()->json($files);
+    }
 }
