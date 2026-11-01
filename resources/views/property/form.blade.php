@@ -933,11 +933,18 @@
 
     <script>
         // Global variables
-        var ownerIndex = {{ isset($property) && $property->currentOwners ? $property->currentOwners->count() : 1 }};
+var ownerIndex = 0;
         var transfereeIndex = 1;
 
         // Add Current Owner
         function addOwner() {
+                // existing blocks ka max data-index nikal kar +1
+    var maxIndex = -1;
+    document.querySelectorAll('#current-owners-wrapper .current-owner-block').forEach(function (el) {
+        var i = parseInt(el.getAttribute('data-index'), 10);
+        if (!isNaN(i) && i > maxIndex) maxIndex = i;
+    });
+    ownerIndex = maxIndex + 1;
             var block = `
                 <div class="current-owner-block" data-index="${ownerIndex}">
                     <button type="button" class="btn btn-danger remove-owner" onclick="removeOwner(this)">Remove</button>
@@ -974,7 +981,8 @@
                 </div>`;
 
             document.getElementById('current-owners-wrapper').insertAdjacentHTML('beforeend', block);
-            ownerIndex++;
+           $('.datepicker').flatpickr({ dateFormat: "Y-m-d" });   
+            // ownerIndex++;
         }
 
         // Remove Current Owner
