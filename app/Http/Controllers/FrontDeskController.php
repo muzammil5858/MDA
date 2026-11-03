@@ -71,6 +71,186 @@ class FrontDeskController extends Controller
         }
 
     }
+
+    public function authorizedLogins()
+{
+    $requests = \App\Models\AuthorizedLoginRequest::orderBy('created_at', 'desc')->get();
+    return view('desk.authorized-logins', compact('requests'));
+}
+
+public function generatedCredentials(Request $request)
+{
+    abort_unless($request->user()->hasRole('front-desk'), 403);
+
+    $otps = \App\Models\Otp::where('is_verified', false)
+        ->where('expires_at', '>', now())
+        ->orderByDesc('updated_at')
+        ->get();
+
+    $loginRequests = \App\Models\AuthorizedLoginRequest::where('confirmation_status', 'Approved')
+        ->whereNotNull('temporary_password')
+        ->orderByDesc('temporary_password_generated_at')
+        ->get();
+
+    $users = User::whereIn('cnic', $loginRequests->pluck('cnic')->unique())
+        ->get()
+        ->keyBy('cnic');
+
+    $temporaryPasswords = $loginRequests->filter(function ($loginRequest) use ($users) {
+        $user = $users->get($loginRequest->cnic);
+        if (!$user) {
+            return false;
+        }
+
+        $password = \Illuminate\Support\Facades\Crypt::decryptString($loginRequest->temporary_password);
+        if (!\Illuminate\Support\Facades\Hash::check($password, $user->password)) {
+            return false;
+        }
+
+        $loginRequest->setAttribute('display_temporary_password', $password);
+        return true;
+    })->values();
+
+    return view('desk.generated-credentials', compact('otps', 'temporaryPasswords'));
+}
+
+public function updateAuthorizedLoginStatus(Request $request, $id)
+{
+    $otpService = app(\App\Contracts\OTPInterface::class);
+
+    $loginRequest = \App\Models\AuthorizedLoginRequest::findOrFail($id);
+
+    $request->validate([
+        'status' => 'required|in:Pending,Approved,Rejected',
+        'remarks' => 'nullable|string|max:1000',
+    ]);
+
+    DB::beginTransaction();
+    try {
+        $loginRequest->update([
+            'confirmation_status' => $request->status,
+            'remarks' => $request->remarks,
+            'temporary_password' => null,
+            'temporary_password_generated_at' => null,
+        ]);
+
+        $generatedPassword = null;
+
+        if ($request->status === 'Approved') {
+            $generatedPassword = \Illuminate\Support\Str::random(8);
+
+            $user = \App\Models\User::where('cnic', $loginRequest->cnic)->first();
+            if (!$user) {
+                $user = \App\Models\User::create([
+                    'name' => $loginRequest->user_name,
+                    'email' => $loginRequest->cnic . '@mdha.gov.pk',
+                    'password' => \Illuminate\Support\Facades\Hash::make($generatedPassword),
+                    'cnic' => $loginRequest->cnic,
+                    'phoneno' => $loginRequest->phone_no,
+                ]);
+                $user->assignRole('user');
+            } else {
+                $user->update([
+                    'name' => $loginRequest->user_name,
+                    'password' => \Illuminate\Support\Facades\Hash::make($generatedPassword),
+                ]);
+            }
+
+            $loginRequest->update([
+                'temporary_password' => \Illuminate\Support\Facades\Crypt::encryptString($generatedPassword),
+                'temporary_password_generated_at' => now(),
+            ]);
+        }
+
+        DB::commit();
+
+    } catch (\Exception $e) {
+        DB::rollBack();
+        \Log::error('Update Authorized Login Status Error: ' . $e->getMessage());
+        return redirect()->back()->with('error', 'An error occurred: ' . $e->getMessage());
+    }
+
+    if ($request->status === 'Approved') {
+        $smsText = "Your login has been approved. Your password is: {$generatedPassword}. Please change it after logging in.";
+        $smsSent = $otpService->send($loginRequest->phone_no, $smsText);
+
+        if (!$smsSent) {
+            \Log::warning('Approved login but SMS failed to send.', [
+                'login_request_id' => $loginRequest->id,
+                'phone_no' => $loginRequest->phone_no,
+            ]);
+        }
+
+        $successMessage = $smsSent
+            ? "Authorized login request approved successfully! Password has been sent via SMS."
+            : 'Authorized login request approved, but SMS failed to send. The temporary password is available on the Generated Credentials page.';
+
+        return redirect()->back()->with('success', $successMessage);
+    }
+
+    return redirect()->back()->with('success', 'Authorized login request status updated successfully!');
+}
+
+public function getPropertyDetails(Request $request)
+{
+    $cnic = trim($request->query('cnic'));
+
+    // current_owners table se seedha CNIC ke zariye property dhoondo
+    $currentOwner = \App\Models\CurrentOwner::where('cnic', $cnic)->latest('id')->first();
+
+    if (!$currentOwner) {
+        return response()->json(['success' => false, 'message' => 'No record found']);
+    }
+
+    $property = \App\Models\Property::with(['sector', 'block', 'subBlock', 'currentOwners'])
+        ->find($currentOwner->property_id);
+
+    if (!$property) {
+        return response()->json(['success' => false, 'message' => 'No record found']);
+    }
+
+    return response()->json([
+        'success'  => true,
+        'property' => [
+            'id'       => $property->id,
+            'code'     => $property->code ?? '-',
+            'plot_no'  => $property->plot_no ?? '-',
+            'category' => $property->category ?? '-',
+            'size'     => $property->size ?? '-',
+            'sector'   => optional($property->sector)->name ?? '-',
+            'block'    => optional($property->block)->name ?? '-',
+            'subBlock' => optional($property->subBlock)->name ?? '-',
+            'owners'   => $property->currentOwners->map(fn ($o) => [
+                'name'        => $o->applicant_name ?? '-',
+                'father_name' => $o->father_husband_name ?? '-',
+                'cnic'        => $o->cnic ?? '-',
+                'address'     => $o->address_permanent ?: ($o->address_temporary ?? '-'),
+            ])->values(),
+        ],
+    ]);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     public function TransferFilestore(Request $request, $id)
     {
         // dd($request->all());

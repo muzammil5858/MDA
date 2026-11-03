@@ -34,7 +34,7 @@ use App\Http\Controllers\FileViewerController;
 
 Route::post('/dummy-dashboard',[QAController::class, 'dashboard'])->name('thumb.login')->middleware('VerifyRequestDomain');
 Route::get('/', function () {
-    return view('welcome');
+     return view('welcome');
 });
 Route::middleware('auth')->get('/lfm-test', function () {
     return view('lfm-test');
@@ -289,6 +289,15 @@ Route::middleware('auth')->group(function (){
     Route::post('/house-construction/{id}', [FrontDeskController::class, 'houseConstructionStore'])->name('fd.houseConstructionStore');
     Route::get('/frontdesk-objection-requests', [FrontDeskController::class, 'objectionRequests'])->name('fd.objectionrequest');
     Route::get('/frontdesk-check-objections', [FrontDeskController::class, 'CheckObjectionRequests'])->name('fd.checkObjectionrequest');
+// Front Desk Authorized
+Route::get('/frontDeskAuthorized', function () {
+    return view('qa.frontDeskAuthorized');
+})->name('frontDeskAuthorized');
+Route::get('/frontdesk-authorized-logins', [FrontDeskController::class, 'authorizedLogins'])->name('fd.authorizedLogins');
+    Route::get('/frontdesk-generated-credentials', [FrontDeskController::class, 'generatedCredentials'])->name('fd.generatedCredentials');
+    Route::post('/frontdesk-authorized-logins/{id}/status', [FrontDeskController::class, 'updateAuthorizedLoginStatus'])->name('fd.updateAuthorizedLoginStatus');
+    Route::get('/frontdesk-authorized-logins/property-details', [FrontDeskController::class, 'getPropertyDetails'])->name('fd.getPropertyDetails');
+    Route::get('/frontdesk-authorized-logins', [FrontDeskController::class, 'authorizedLogins'])->name('fd.authorizedLogins');
 
 });
 
@@ -296,5 +305,9 @@ Route::get('/view-transfer-order/{id}',[ClerkController::class,'viewTransferOrde
 Route::get('/editor', function () {
     return view('edit');
 })->name('editor');
+
+
+
+
 
 require __DIR__.'/auth.php';
