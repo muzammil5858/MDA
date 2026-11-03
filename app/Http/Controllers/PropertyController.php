@@ -56,7 +56,7 @@ class PropertyController extends Controller
     {
         $request->validate([
             // Step 1
-            'application_no'        => 'required|string',
+            'application_no'        => 'nullable|string',
             'application_date'      => 'nullable|date',
             'plot_no'               => 'required|string',
             'sector_id'             => 'required|exists:sectors,id',
@@ -377,7 +377,7 @@ class PropertyController extends Controller
         $propertyDocumentRule = ($hasExistingDocument || $request->filled('property_document_path')) ? 'nullable' : 'required|file';
 
         $request->validate([
-            'application_no'        => 'required|string',
+            'application_no'        => 'nullable|string',
             'application_date'      => 'nullable|date',
             'plot_no'               => 'required|string',
             'sector_id'             => 'required|exists:sectors,id',

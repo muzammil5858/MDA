@@ -514,7 +514,7 @@
 
                                         <div class="form-row">
                                             <div class="col-md-6">
-                                                <label>Application No. <span class="required-star">*</span></label>
+                                                <label>Application No.</label>
                                                 <input type="text" class="form-control" name="application_no"
                                                     placeholder="Application No."
                                                     value="{{ old('application_no', $property->application_no ?? '') }}">

@@ -326,7 +326,7 @@
                                     <div class="col-md-3">
                                         <div class="form-row mx-1">
                                             <div class="col-6 px-0">
-                                                <label>Application No. <span class="required-star">*</span></label>
+                                                <label>Application No.</label>
                                                 <input type="text" class="form-control" name="application_no"
                                                     placeholder="Application No."
                                                     value="{{ $property->application_no ?? '' }}">
@@ -981,7 +981,7 @@ var ownerIndex = 0;
                 </div>`;
 
             document.getElementById('current-owners-wrapper').insertAdjacentHTML('beforeend', block);
-           $('.datepicker').flatpickr({ dateFormat: "Y-m-d" });   
+           $('.datepicker').flatpickr({ dateFormat: "Y-m-d" });
             // ownerIndex++;
         }
 

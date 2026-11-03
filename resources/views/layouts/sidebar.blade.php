@@ -75,6 +75,12 @@
             <p class="nav-heading">QA VerifiedList</p>
         </a>
     </li>
+        <li class="nav-item">
+        <a href="{{ route('frontDeskAuthorized') }}" class="nav-link side-item">
+            <i class="nav-icon fas fa-list"></i>
+            <p class="nav-heading">Front Desk</p>
+        </a>
+    </li>
 
           @elseif(auth()->user()->hasRole('user'))
           <li class="nav-item">
