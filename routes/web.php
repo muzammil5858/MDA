@@ -36,6 +36,7 @@ Route::post('/dummy-dashboard',[QAController::class, 'dashboard'])->name('thumb.
 Route::get('/', function () {
      return view('welcome');
 });
+Route::view('/privacy-policy', 'privacy-policy')->name('privacy.policy');
 Route::middleware('auth')->get('/lfm-test', function () {
     return view('lfm-test');
 })->name('lfm.test');
@@ -229,6 +230,9 @@ Route::middleware('auth')->group(function (){
 
 
 
+Route::get('/files-on-server', [QAController::class, 'serverFiles'])->name('files.server');
+Route::post('/files-on-server/sectors', [QAController::class, 'saveServerSectors'])->name('files.server.sectors');
+
 Route::get('/files-status/{type}', [QAController::class, 'filesStatus'])
     ->where('type', 'uploaded|remaining')
     ->name('files.status');
@@ -311,3 +315,15 @@ Route::get('/editor', function () {
 
 
 require __DIR__.'/auth.php';
+
+// One Window property requests.
+Route::middleware('auth')->prefix('one-w')->name('one-w.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\OneWindowController::class, 'search'])->name('search');
+    Route::get('/results', [\App\Http\Controllers\OneWindowController::class, 'results'])->name('results');
+    Route::get('/properties/{property}/detail', [\App\Http\Controllers\OneWindowController::class, 'detail'])->name('property');
+    Route::get('/properties/{property}/request', [\App\Http\Controllers\OneWindowController::class, 'create'])->name('create');
+    Route::post('/properties/{property}/request', [\App\Http\Controllers\OneWindowController::class, 'store'])->block()->name('store');
+    Route::get('/requests', [\App\Http\Controllers\OneWindowController::class, 'index'])->name('requests');
+    Route::get('/requests/{submission}', [\App\Http\Controllers\OneWindowController::class, 'show'])->name('show');
+    Route::get('/requests/{submission}/track', [\App\Http\Controllers\OneWindowController::class, 'track'])->name('track');
+});

@@ -42,6 +42,8 @@ class QAController extends Controller
 
         $filesUploadedCount  = $this->applyFileFilter($filesBase(), 'uploaded')->count();
         $filesRemainingCount = $this->applyFileFilter($filesBase(), 'remaining')->count();
+        $serverFilesCount = $this->serverInventory()['files']->count();
+        $savedServerSectors = DB::table('file_on_server')->where('user_id', auth()->id())->pluck('sector_id');
         $entryCreationCount = \App\Models\PropertyFieldEntry::query()
             ->whereHas('property', function ($q) use ($allowedSectorIds) {
                 $q->when($allowedSectorIds, fn ($qq) => $qq->whereIn('sector_id', $allowedSectorIds))
@@ -146,13 +148,13 @@ class QAController extends Controller
         }
 
         // ── SECTOR WISE REQUEST STATS (No Town) ──
-        $sectorRequestStats = DB::table('requests')
-            ->join('sectors', 'requests.sector', '=', 'sectors.name')
+        $sectorRequestStats = DB::table('request_copy')
+            ->join('sectors', 'request_copy.sector', '=', 'sectors.name')
              ->when($allowedSectorIds, fn($q) => $q->whereIn('sectors.id', $allowedSectorIds))
             ->selectRaw('
                 sectors.id as sector_id,
                 sectors.name as sector_name,
-                COUNT(requests.id) as total_requests,
+                COUNT(request_copy.id) as total_requests,
 
                 -- Original Allottee (request_type = 1)
                 SUM(CASE WHEN request_type = 1 AND dd_action = 1 THEN 1 ELSE 0 END) as original_allottee_completed,
@@ -300,7 +302,7 @@ class QAController extends Controller
         }
 
         // Stats
-        $stats = DB::table('requests')
+        $stats = DB::table('request_copy')
             ->selectRaw('
                 COUNT(id) as total_requests,
                 SUM(CASE WHEN dd_action = 1 THEN 1 ELSE 0 END) as completed_count,
@@ -440,6 +442,8 @@ class QAController extends Controller
         return view('qa.dashboard', compact(
             'totalProperties',
                 'filesUploadedCount',
+                'serverFilesCount',
+                'savedServerSectors',
     'filesRemainingCount',
     'entryCreationCount',
             'categoryData',
@@ -501,6 +505,7 @@ class QAController extends Controller
                     $p = $log->property;
 
                     return [
+                        'applicant_name' => $p->applicant_name ?? 'N/A',
                         'plot_no'        => $p->plot_no ?? 'N/A',
                         'application_no' => $p->application_no ?? 'N/A',
                         'sector'         => $p->sector->name ?? 'N/A',
@@ -1329,6 +1334,211 @@ class QAController extends Controller
         return redirect()->back();
     }
 
+    private function serverInventory(): array
+    {
+        $allowedSectorIds = $this->getUserSectorIds();
+        $sectors = \App\Models\Sector::query()
+            ->when($allowedSectorIds, fn ($query) => $query->whereIn('id', $allowedSectorIds))
+            ->orderBy('name')->get(['id', 'name']);
+        $sectorFolders = [];
+        foreach ($sectors as $sector) {
+            // Match the folder names produced by PropertyController.
+            $folder = trim(preg_replace('/[^A-Za-z0-9_\-]/', '_', trim($sector->name)), '_');
+            $sectorFolders[strtolower($folder)] = $sector;
+        }
+
+        $root = realpath(storage_path('app/public'));
+        $files = collect();
+        $folders = collect();
+        if ($root === false) {
+            return compact('sectors', 'files', 'folders');
+        }
+
+        $filter = new \RecursiveCallbackFilterIterator(
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            fn ($entry) => !$entry->isLink()
+                && !str_starts_with($entry->getFilename(), '.')
+                && $entry->isReadable()
+        );
+        $iterator = new \RecursiveIteratorIterator($filter, \RecursiveIteratorIterator::SELF_FIRST);
+        foreach ($iterator as $entry) {
+            $path = substr($entry->getPathname(), strlen($root) + 1);
+            $parts = explode(DIRECTORY_SEPARATOR, $path);
+            $sectorFolder = $parts[0] === 'MDA' ? ($parts[1] ?? '') : $parts[0];
+            $sector = $sectorFolders[strtolower($sectorFolder)] ?? null;
+            if ($allowedSectorIds && $sector === null && !($path === 'MDA' && $entry->isDir())) {
+                continue;
+            }
+            $record = [
+                'name' => $entry->getFilename(),
+                'path' => $path,
+                'sector_id' => $sector?->id,
+                'sector' => $sector?->name ?? 'Unassigned',
+                'modified' => date('Y-m-d H:i:s', $entry->getMTime()),
+            ];
+            if ($entry->isDir()) {
+                $folders->push($record);
+            } elseif ($entry->isFile()) {
+                $files->push($record);
+            }
+        }
+
+        return compact('sectors', 'files', 'folders');
+    }
+
+    public function saveServerSectors(Request $request)
+    {
+        $allowedSectorIds = $this->getUserSectorIds();
+        $sectorRule = \Illuminate\Validation\Rule::exists('sectors', 'id');
+        if ($allowedSectorIds) {
+            $sectorRule->where(fn ($query) => $query->whereIn('id', $allowedSectorIds));
+        }
+        $validated = $request->validate([
+            'sectors' => 'present|array',
+            'sectors.*' => ['required', 'integer', 'distinct', $sectorRule],
+        ]);
+        $selected = array_map('intval', $validated['sectors']);
+        $userId = auth()->id();
+        DB::transaction(function () use ($selected, $userId) {
+            User::whereKey($userId)->lockForUpdate()->firstOrFail();
+            DB::table('file_on_server')->where('user_id', $userId)->delete();
+            DB::table('file_on_server')->insert(array_map(fn ($sectorId) => [
+                'user_id' => $userId,
+                'sector_id' => $sectorId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ], $selected));
+        });
+
+        return response()->json(['success' => true, 'selected_sectors' => $selected]);
+    }
+
+    public function serverFiles(Request $request)
+    {
+        $validated = $request->validate([
+            'path' => 'nullable|string|max:2048',
+            'start' => 'nullable|date_format:Y-m-d',
+            'end' => ['nullable', 'date_format:Y-m-d', ...($request->filled('start') ? ['after_or_equal:start'] : [])],
+            'sector' => 'nullable|integer',
+            'page' => 'nullable|integer|min:1',
+        ]);
+        $path = trim($validated['path'] ?? '', '/');
+        abort_if(str_contains($path, '..') || str_contains($path, '\\'), 422);
+        ['files' => $files, 'folders' => $folders, 'sectors' => $sectors] = $this->serverInventory();
+        $totalFiles = $files->count();
+        $selected = DB::table('file_on_server')->where('user_id', auth()->id())
+            ->whereIn('sector_id', $sectors->pluck('id'))->pluck('sector_id')->map(fn ($id) => (int) $id)->all();
+        $files = $files->filter(fn ($file) => in_array($file['sector_id'], $selected, true));
+        $files = $files->filter(function ($file) use ($validated) {
+            return (empty($validated['start']) || substr($file['modified'], 0, 10) >= $validated['start'])
+                && (empty($validated['end']) || substr($file['modified'], 0, 10) <= $validated['end'])
+                && (empty($validated['sector']) || $file['sector_id'] === (int) $validated['sector']);
+        });
+        $filteredFiles = $files->count();
+        $entries = collect();
+        $parent = null;
+        $displayPath = 'Selected sectors';
+        $hasFilters = !empty($validated['start']) || !empty($validated['end'])
+            || !empty($validated['sector']);
+
+        // Present one root per sector, merging its folders under public/ and public/MDA/.
+        $sectorRoots = $folders->filter(function ($folder) use ($selected) {
+            $parts = explode('/', $folder['path']);
+            return in_array($folder['sector_id'], $selected, true)
+                && (count($parts) === 1 || (count($parts) === 2 && $parts[0] === 'MDA'));
+        });
+        if ($path === '') {
+            foreach ($sectors->whereIn('id', $selected) as $sector) {
+                if (!empty($validated['sector']) && $sector->id !== (int) $validated['sector']) {
+                    continue;
+                }
+                $sectorFiles = $files->where('sector_id', $sector->id);
+                if ($hasFilters && $sectorFiles->isEmpty()) {
+                    continue;
+                }
+                $entries->push([
+                    'name' => $sector->name,
+                    'path' => 'sector:' . $sector->id,
+                    'sector' => $sector->name,
+                    'sector_id' => $sector->id,
+                    'modified' => $sectorFiles->max('modified'),
+                    'directory' => true,
+                    'files' => $sectorFiles->count(),
+                    'url' => null,
+                ]);
+            }
+        } else {
+            $virtualSector = str_starts_with($path, 'sector:');
+            if ($virtualSector) {
+                $sectorId = (int) substr($path, 7);
+                abort_unless(in_array($sectorId, $selected, true), 404);
+                $parents = $sectorRoots->where('sector_id', $sectorId)->pluck('path')->all();
+                $displayPath = $sectors->firstWhere('id', $sectorId)->name;
+                $parent = '';
+            } else {
+                $folder = $folders->firstWhere('path', $path);
+                abort_unless($folder && in_array($folder['sector_id'], $selected, true), 404);
+                $parents = [$path];
+                $displayPath = $path;
+                $parentPath = dirname($path);
+                $parent = $sectorRoots->contains('path', $parentPath)
+                    ? 'sector:' . $folder['sector_id'] : $parentPath;
+                if ($sectorRoots->contains('path', $path)) {
+                    $parent = 'sector:' . $folder['sector_id'];
+                }
+            }
+
+            $files = $files->filter(function ($file) use ($parents) {
+                foreach ($parents as $directory) {
+                    if (str_starts_with($file['path'], $directory . '/')) {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
+            $filteredFiles = $files->count();
+
+            foreach ($folders as $folder) {
+                if (!in_array(dirname($folder['path']), $parents, true)
+                    || !in_array($folder['sector_id'], $selected, true)) {
+                    continue;
+                }
+                $prefix = $folder['path'] . '/';
+                $count = $files->filter(fn ($file) => str_starts_with($file['path'], $prefix))->count();
+                if ($hasFilters && $count === 0) {
+                    continue;
+                }
+                $entries->push($folder + ['directory' => true, 'files' => $count, 'url' => null]);
+            }
+            foreach ($files as $file) {
+                if (in_array(dirname($file['path']), $parents, true)) {
+                    $entries->push($file + [
+                        'directory' => false,
+                        'files' => null,
+                        'url' => route('file.viewer', ['path' => $file['path']]),
+                    ]);
+                }
+            }
+        }
+
+        $entries = $entries->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->sortByDesc('directory')->values();
+        $page = min((int) ($validated['page'] ?? 1), max(1, (int) ceil($entries->count() / 10)));
+        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
+            $entries->forPage($page, 10)->values(), $entries->count(), 10, $page
+        );
+
+        return response()->json(array_merge($paginator->toArray(), [
+            'path' => $path,
+            'display_path' => $displayPath,
+            'parent' => $parent,
+            'total_files' => $totalFiles,
+            'filtered_files' => $filteredFiles,
+            'selected_sectors' => $selected,
+            'sectors' => $sectors,
+        ]))->header('Cache-Control', 'no-store');
+    }
+
     public function filesStatus(Request $request, $type)
     {
         abort_unless(in_array($type, ['uploaded', 'remaining']), 404);
@@ -1396,7 +1606,7 @@ class QAController extends Controller
                 ])->where('id', $data->property_id)->first();
 
                 $request = Requests::with(['dummyreceiver', 'dummywitness', 'participants.owner', 'participants.representative', 'dummyreceiver.representative'])->where('id', $id)->first();
-                $previous = DB::table('requests')
+                $previous = DB::table('request_copy')
                     ->where('property_id', $data->property_id)
                     ->where('id', '<', $id)
                     ->whereIn('request_type', [1, 2, 3])
@@ -1425,7 +1635,7 @@ class QAController extends Controller
             $validated = $request->validate([
                 'action' => 'required|in:approve,reject,forward',
                 'remarks' => 'required|string|max:1000',
-                'request_id' => 'required|exists:requests,id',
+                'request_id' => 'required|exists:request_copy,id',
                 'request_type' => 'required|in:4'
             ]);
 

@@ -162,7 +162,7 @@
                 <div class="modal-body">
                     <select id="requestType" class="form-select" required>
                         @php
-                            $type = DB::table('request_types')->get();
+                            $type = DB::table('request_types_copy')->get();
                         @endphp
                         <option value="" disabled selected>Select a request type</option>
                         @foreach($type as $key => $value)

@@ -76,7 +76,7 @@
                                                 <td>{{ $application->participants->map(fn($owner) => $owner->owner->cnic ?? 'N/A')->implode(', ') ?? 'N/A' }}</td>
                                                 <td>{{ $application->property ? $application->property->code : 'N/A' }}</td>
                                                 @php
-                                                    $requestType = DB::table('request_types')->where('id', $application->request_type)->first();
+                                                    $requestType = DB::table('request_types_copy')->where('id', $application->request_type)->first();
                                                 @endphp
                                                 <td>{{ $requestType->name ?? 'N/A' }}</td>
                                                 <td>

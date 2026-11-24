@@ -431,16 +431,39 @@
             <div class="stat stat--slate" id="card-4"><h3 class="stat-title"></h3><div class="stat-body"></div></div>
         </div>
 
-        <!-- FILES STATUS (Uploaded / Remaining) -->
-        <div id="files-status-row" class="stat-grid d-none">
-            <div class="stat stat--green" data-files="uploaded">
-                <h3 class="stat-title">Uploaded Files</h3>
-                <div class="stat-count">Total: {{ $filesUploadedCount }}</div>
+        <section id="server-files-panel" class="panel panel-x d-none">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="panel-title">File on Server</h4>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="closeServerFiles">Close</button>
             </div>
-            <div class="stat stat--danger" data-files="remaining">
-                <h3 class="stat-title">Remaining Files</h3>
-                <div class="stat-count">Total: {{ $filesRemainingCount }}</div>
+            <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
+                <div><label for="serverStart" class="form-label">Start date</label><input id="serverStart" type="date" class="form-control"></div>
+                <div><label for="serverEnd" class="form-label">End date</label><input id="serverEnd" type="date" class="form-control"></div>
+                <div><label for="serverSector" class="form-label d-block">Sector</label><select id="serverSector" class="form-select"><option value="">All sectors</option></select></div>
+                <button type="button" id="addServerSectors" class="btn btn-primary">Add</button>
             </div>
+            <p class="small text-muted">Dates filter file modification dates. Refreshes every 30 seconds.</p>
+            <p id="selectedServerSectors" class="small"></p>
+            <div class="d-flex flex-wrap gap-3 align-items-center mb-3">
+                <button type="button" id="serverRoot" class="btn btn-sm btn-outline-primary">All folders</button>
+                <button type="button" id="serverParent" class="btn btn-sm btn-outline-secondary" hidden>Back</button>
+                <span id="serverPath"></span><span id="serverSummary" class="ms-auto"></span>
+            </div>
+            <div id="serverError" class="text-danger mb-2" role="alert"></div>
+            <div class="table-wrap">
+                <table class="dash-table">
+                    <thead><tr><th>Name</th><th>Sector</th><th>Type</th><th>Files inside</th><th>Last modified</th><th>Action</th></tr></thead>
+                    <tbody id="serverFilesBody"></tbody>
+                </table>
+            </div>
+            <div class="pager"><ul class="pagination" id="serverFilesPager"></ul></div>
+        </section>
+        <div class="modal fade" id="serverSectorModal" tabindex="-1" aria-labelledby="serverSectorModalTitle" aria-hidden="true">
+            <div class="modal-dialog"><div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title" id="serverSectorModalTitle">Select sectors</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                <div class="modal-body"><p>Add sectors to show their files. Clear all to empty the list.</p><div id="serverSectorChoices"></div><p id="serverSectorSaveError" class="text-danger" role="alert"></p></div>
+                <div class="modal-footer"><button type="button" id="clearServerSectors" class="btn btn-outline-secondary">Clear all</button><button type="button" id="applyServerSectors" class="btn btn-primary">Apply</button></div>
+            </div></div>
         </div>
 
         <!-- SIZE BREAKDOWN -->
@@ -489,6 +512,7 @@
                 </div>
             </div>
             <div id="entryCreationBody"></div>
+            <div class="pager"><ul class="pagination" id="entryCreationPager"></ul></div>
         </section>
 
         <!-- REQUEST TABLES (Transfer tab) -->
@@ -676,6 +700,8 @@
         'files'           => [
             'uploaded'  => $filesUploadedCount,
             'remaining' => $filesRemainingCount,
+            'server' => $serverFilesCount,
+            'selectedSectors' => $savedServerSectors,
         ],
         'stats'           => $stats,
         'categories'      => $categories,
@@ -786,28 +812,149 @@
             $$(`.block-row[data-parent="${row.dataset.toggleBlocks}"]`).forEach(r => r.classList.toggle('d-none', !open));
         });
 
+        const serverPanel = $('#server-files-panel');
+        const serverBody = $('#serverFilesBody');
+        const serverSector = $('#serverSector');
+        const serverModal = new bootstrap.Modal($('#serverSectorModal'));
+        let serverPath = '';
+        let serverParent = null;
+        let serverPage = 1;
+        let serverSectors = [];
+        let selectedServerSectors = (D.files.selectedSectors || []).map(String);
+        let serverRequest = 0;
+        let serverLoading = false;
+
+        function updateServerSelection() {
+            $('#selectedServerSectors').textContent = selectedServerSectors.length
+                ? 'Selected sectors: ' + serverSectors.filter(s => selectedServerSectors.includes(String(s.id))).map(s => s.name).join(', ')
+                : 'Add sectors to show their files.';
+        }
+
+        async function loadServerFiles(page = serverPage) {
+            const requestId = ++serverRequest;
+            serverLoading = true;
+            $('#serverError').textContent = '';
+            const start = $('#serverStart').value;
+            const end = $('#serverEnd').value;
+            if (start && end && end < start) {
+                $('#serverError').textContent = 'End date must be on or after start date.';
+                serverLoading = false;
+                return;
+            }
+            const params = new URLSearchParams({ path: serverPath, page });
+            if (start) params.set('start', start);
+            if (end) params.set('end', end);
+            if (serverSector.value) params.set('sector', serverSector.value);
+            try {
+                const res = await getJson(@json(route('files.server')) + '?' + params);
+                if (requestId !== serverRequest) return;
+                serverPage = res.current_page;
+                serverParent = res.parent;
+                serverSectors = res.sectors || [];
+                selectedServerSectors = res.selected_sectors.map(String);
+                const currentSector = serverSector.value;
+                serverSector.innerHTML = '<option value="">All sectors</option>' + serverSectors
+                    .filter(s => selectedServerSectors.includes(String(s.id)))
+                    .map(s => '<option value="' + esc(String(s.id)) + '">' + esc(s.name) + '</option>').join('');
+                serverSector.value = currentSector;
+                updateServerSelection();
+                D.files.server = res.total_files;
+                const count = $('#serverFileCount');
+                if (count) count.textContent = n(res.total_files);
+                $('#serverPath').textContent = res.display_path;
+                $('#serverSummary').textContent = n(res.filtered_files) + ' matching files · ' + n(res.total) + ' items in this folder';
+                $('#serverParent').hidden = serverParent === null;
+                serverBody.innerHTML = res.data.length ? res.data.map(row => `
+                    <tr>
+                        <td>${row.directory ? '<button type="button" class="btn btn-link p-0" data-server-path="' + esc(row.path) + '">' + esc(row.name) + '</button>' : esc(row.name)}</td>
+                        <td>${esc(row.sector)}</td>
+                        <td>${row.directory ? 'Folder' : 'File'}</td>
+                        <td>${row.directory ? n(row.files) : '—'}</td>
+                        <td>${esc(row.modified)}</td>
+                        <td>${row.directory ? '<button type="button" class="btn btn-sm btn-outline-primary" data-server-path="' + esc(row.path) + '">Open</button>' : '<a class="btn btn-sm btn-outline-primary" href="' + esc(row.url) + '" target="_blank" rel="noopener">View</a>'}</td>
+                    </tr>`).join('') : msgRow(6, selectedServerSectors.length ? 'No files or folders match these filters.' : 'Add sectors to show their files.');
+                renderPager($('#serverFilesPager'), res, p => loadServerFiles(p));
+            } catch (error) {
+                if (requestId !== serverRequest) return;
+                $('#serverError').textContent = 'Unable to load server files. Check your connection and try again.';
+                serverBody.innerHTML = msgRow(6, 'Server files could not be loaded.');
+                $('#serverFilesPager').innerHTML = '';
+            } finally {
+                if (requestId === serverRequest) serverLoading = false;
+            }
+        }
+
+        serverBody.addEventListener('click', event => {
+            const button = event.target.closest('[data-server-path]');
+            if (!button) return;
+            serverPath = button.dataset.serverPath;
+            loadServerFiles(1);
+        });
+        $('#serverRoot').addEventListener('click', () => { serverPath = ''; loadServerFiles(1); });
+        $('#serverParent').addEventListener('click', () => { serverPath = serverParent || ''; loadServerFiles(1); });
+        $('#closeServerFiles').addEventListener('click', () => { serverPanel.classList.add('d-none'); activePanel = null; });
+        ['serverStart', 'serverEnd'].forEach(id => {
+            $('#' + id).addEventListener('change', () => loadServerFiles(1));
+        });
+        $('#serverSector').addEventListener('change', () => {
+            serverPath = '';
+            loadServerFiles(1);
+        });
+        $('#addServerSectors').addEventListener('click', () => {
+            $('#serverSectorChoices').innerHTML = serverSectors.map(s => `
+                <label class="d-flex gap-2 mb-2">
+                    <input type="checkbox" value="${esc(String(s.id))}" ${selectedServerSectors.includes(String(s.id)) ? 'checked' : ''}>
+                    <span>${esc(s.name)}</span>
+                </label>`).join('');
+            serverModal.show();
+        });
+        $('#clearServerSectors').addEventListener('click', () => {
+            $$('#serverSectorChoices input').forEach(input => { input.checked = false; });
+        });
+        $('#applyServerSectors').addEventListener('click', async () => {
+            const button = $('#applyServerSectors');
+            const selected = $$('#serverSectorChoices input:checked').map(input => Number(input.value));
+            button.disabled = true;
+            $('#serverSectorSaveError').textContent = '';
+            try {
+                const response = await fetch(@json(route('files.server.sectors')), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': @json(csrf_token()),
+                    },
+                    body: JSON.stringify({ sectors: selected }),
+                });
+                if (!response.ok) throw new Error('Save failed');
+                const result = await response.json();
+                selectedServerSectors = result.selected_sectors.map(String);
+                serverRequest++;
+                serverSector.value = '';
+                serverPath = '';
+                serverModal.hide();
+                await loadServerFiles(1);
+            } catch (error) {
+                $('#serverSectorSaveError').textContent = 'Unable to save sectors. Please try again.';
+            } finally {
+                button.disabled = false;
+            }
+        });
+        loadServerFiles(1);
+        setInterval(() => {
+            if (!document.hidden && $('#serverFileCount') && !serverLoading) loadServerFiles();
+        }, 30000);
+
         /* ====================================================
            FILES STATUS
         ==================================================== */
-        const filesStatusRow = $('#files-status-row');
         const filesBody  = $('#filesBody');
         const filesPager = $('#filesPager');
-        let filesOpen = false;
 
         function hideFiles() {
-            filesStatusRow.classList.add('d-none');
             panelFiles.classList.add('d-none');
             $$('[data-files]').forEach(c => c.classList.remove('active-status'));
-            filesOpen = false;
         }
-        function toggleFilesStatus() {
-            if (filesOpen) return hideFiles();
-            filesStatusRow.classList.remove('d-none');
-            panelFiles.classList.add('d-none');
-            filesOpen = true;
-            scrollToEl(filesStatusRow);
-        }
-
         function loadFiles(type, page = 1) {
             $('#filesTitle').textContent = type === 'uploaded' ? 'Uploaded Files' : 'Remaining Files';
             filesBody.innerHTML = msgRow(9, 'Loading...');
@@ -842,13 +989,6 @@
                 });
         }
 
-        filesStatusRow.addEventListener('click', e => {
-            const card = e.target.closest('[data-files]');
-            if (!card) return;
-            showPanel(panelFiles);
-            loadFiles(card.dataset.files, 1);
-            scrollToEl(panelFiles);
-        });
         $('#closeFilesDetail').addEventListener('click', () => {
             panelFiles.classList.add('d-none');
             activePanel = null;
@@ -917,18 +1057,21 @@
         /* ====================================================
            ENTRY CREATION
         ==================================================== */
-        const entry = { groups: {}, dates: [], sel: 'last5' };
+        const entry = { groups: {}, dates: [], sel: 'last5', page: 1 };
         const entryBody  = $('#entryCreationBody');
+        const entryPager = $('#entryCreationPager');
         const entryMenu  = $('#entryDateMenu');
         const entryLabel = $('#entryDateLabel');
 
         function loadEntries() {
             entryBody.innerHTML = '<div class="state-msg">Loading...</div>';
+            entryPager.innerHTML = '';
             getJson(D.routes.entries)
                 .then(res => {
                     entry.groups = res.groups || {};
                     entry.dates  = Object.keys(entry.groups); // latest first (controller order)
                     entry.sel    = 'last5';
+                    entry.page   = 1;
                     renderEntryMenu();
                     renderEntries();
                 })
@@ -951,11 +1094,25 @@
 
         function renderEntries() {
             const dates = entry.sel === 'last5' ? entry.dates.slice(0, 5) : [entry.sel];
-            if (!dates.length || !entry.groups[dates[0]]) {
+            const rows = dates.flatMap(date => (entry.groups[date] || []).map(row => ({ date, row })));
+            const lastPage = Math.max(1, Math.ceil(rows.length / 10));
+            entry.page = Math.min(entry.page, lastPage);
+            if (!rows.length) {
                 entryBody.innerHTML = '<div class="state-msg">No records found</div>';
+                entryPager.innerHTML = '';
                 return;
             }
-            entryBody.innerHTML = dates.map(date => `
+            const offset = (entry.page - 1) * 10;
+            const pageGroups = {};
+            rows.slice(offset, offset + 10).forEach(({ date, row }, index) => {
+                (pageGroups[date] ||= []).push({ ...row, number: offset + index + 1 });
+            });
+            renderPager(entryPager, { current_page: entry.page, last_page: lastPage }, page => {
+                entry.page = page;
+                renderEntries();
+                scrollToEl(panelEntry);
+            });
+            entryBody.innerHTML = Object.keys(pageGroups).map(date => `
                 <div class="date-card">
                     <div class="date-heading">
                         <span><i class="bi bi-calendar3 me-2"></i>${esc(date)}</span>
@@ -972,9 +1129,9 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                ${(entry.groups[date] || []).map((r, i) => `
+                                ${(pageGroups[date] || []).map(r => `
                                     <tr>
-                                        <td>${i + 1}</td>
+                                        <td>${r.number}</td>
                                         <td>${esc(r.user_name)}</td>
                                         <td>${esc(r.applicant_name)}</td>
                                         <td>${esc(r.plot_no)}</td>
@@ -994,6 +1151,7 @@
             if (!item) return;
             e.preventDefault();
             entry.sel = item.dataset.date;
+            entry.page = 1;
             renderEntryMenu();
             renderEntries();
         });
@@ -1114,7 +1272,9 @@
             allotment: () => allotmentRow.classList.toggle('d-none'),
             review:    () => { if (togglePanel(panelReview)) loadReviewStats(); },
             entry:     () => { hideFiles(); if (togglePanel(panelEntry)) { loadEntries(); scrollToEl(panelEntry); } },
-            files:     toggleFilesStatus,
+            uploaded: () => { showPanel(panelFiles); loadFiles('uploaded'); scrollToEl(panelFiles); },
+            remaining: () => { showPanel(panelFiles); loadFiles('remaining'); scrollToEl(panelFiles); },
+            'server-files': () => { showPanel(serverPanel); loadServerFiles(1); scrollToEl(serverPanel); },
             'req-new': reqPanel('new'),
             'req-completed': reqPanel('completed'),
             'req-rejected':  reqPanel('rejected'),
@@ -1139,7 +1299,13 @@
                 setCard(2, '', chip('size', 'Size Wise Breakdown') + chip('allotment', 'Allotment'));
                 setCard(3, '', chip('entry', `Entry Correction: ${n(D.entryCount)}`) + chip('review', 'Data Review'));
                 setCard(4, 'Files Status',
-                    `<div>Uploaded: ${n(D.files.uploaded)}</div><div>Remaining: ${n(D.files.remaining)}</div>`, 'files');
+                    `<div class="d-flex flex-wrap justify-content-center gap-2">
+                        ${chip('uploaded', `Upload: ${n(D.files.uploaded)}`)}
+                        ${chip('remaining', `Remaining: ${n(D.files.remaining)}`)}
+                    </div>
+                    <div class="d-flex justify-content-center mt-2">
+                        <button type="button" class="chip" data-action="server-files">File on Server: <span id="serverFileCount">${n(D.files.server)}</span></button>
+                    </div>`);
 
             } else if (tab === 'transfer') {
                 const s = D.stats || {};

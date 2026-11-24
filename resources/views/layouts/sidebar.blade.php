@@ -55,7 +55,10 @@
 
 
 
- @if(auth()->user()->hasRole('QA'))
+ @if(auth()->user()->hasRole('one_w'))
+    <li class="nav-item"><a href="{{ route('one-w.search') }}" class="nav-link side-item"><i class="nav-icon fas fa-search"></i><p class="nav-heading">Property Search</p></a></li>
+    <li class="nav-item"><a href="{{ route('one-w.requests') }}" class="nav-link side-item"><i class="nav-icon fas fa-list"></i><p class="nav-heading">My Requests</p></a></li>
+ @elseif(auth()->user()->hasRole('QA'))
 
     <li class="nav-item">
         <a href="{{ route('mdaqaproperty') }}" class="nav-link side-item">

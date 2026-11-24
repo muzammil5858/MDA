@@ -98,7 +98,7 @@
                                         <label class="info-label">Request Type</label>
                                         <div class="info-value">
                                             @php
-                                                $requestType = DB::table('request_types')->where('id', $property->request_type)->first();
+                                                $requestType = DB::table('request_types_copy')->where('id', $property->request_type)->first();
                                             @endphp
                                             {{ $requestType->name ?? 'N/A' }}
                                         </div>

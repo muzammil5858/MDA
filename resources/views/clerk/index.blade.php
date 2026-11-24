@@ -165,7 +165,7 @@
                                     <td>{{ $dat->participants->map(fn($owner) => $owner->owner->cnic ?? 'N/A')->implode(', ') ?? 'N/A' }}</td>
                                     <td>{{ $dat->property ? $dat->property->code : '' }}</td>
                                     @php
-                                      $Request = DB::table('request_types')->where('id',$dat->request_type)->first();
+                                      $Request = DB::table('request_types_copy')->where('id',$dat->request_type)->first();
                                     @endphp
                                     <td>{{ $Request->name }}</td>
                                     <td>

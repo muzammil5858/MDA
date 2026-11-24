@@ -10,6 +10,7 @@ use App\Models\TransferFile;
 class Requests extends Model
 {
     use HasFactory;
+    protected $table = 'request_copy';
     protected $guarded = [];
 
     public function property()

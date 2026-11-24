@@ -89,7 +89,7 @@
                                   
                                      @if(Request::is('properties-list'))
                                       @php
-                                        $types = DB::table('request_types')->get();
+                                        $types = DB::table('request_types_copy')->get();
                                       @endphp
                                       <select class="form-control request-type" data-id="{{ $dat->id }}">
                                           <option value="">Select Type of request</option>

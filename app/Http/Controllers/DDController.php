@@ -576,7 +576,7 @@ class DDController extends Controller
         $query->whereExists(function ($subQuery) {
             $subQuery->select(DB::raw(1))
                 ->from('dummy_receivers')
-                ->whereColumn('dummy_receivers.request_id', 'requests.id');
+                ->whereColumn('dummy_receivers.request_id', 'request_copy.id');
         })
         ->orWhere('request_type', 4); // Include Type 4 requests without dummy_receivers requirement
     })
@@ -973,7 +973,7 @@ class DDController extends Controller
     // dd($request->all());
         $request->validate([
             'property_id' => 'required|exists:properties,id',
-            'request_id' => 'nullable|exists:requests,id',
+            'request_id' => 'nullable|exists:request_copy,id',
             'document_type' => 'required|string|max:100',
             'file_path' => 'required|file|mimes:pdf,jpg,jpeg,png,docx|max:4096',
             'remarks' => 'nullable|string|max:255',

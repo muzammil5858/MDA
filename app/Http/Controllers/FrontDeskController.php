@@ -554,7 +554,7 @@ $validated = $request->validate($rules);
         $type = request()->query('type');
         $cnic = request()->query('cnic');
 
-        $exist = DB::table('requests')->where('property_id', $id)->latest()->first();
+        $exist = DB::table('request_copy')->where('property_id', $id)->latest()->first();
 
         if ($exist) {
 

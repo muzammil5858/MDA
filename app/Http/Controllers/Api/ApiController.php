@@ -678,7 +678,7 @@ public function login(Request $request)
     Log::info('================ LOGIN REQUEST START ================');
 
     Log::info('Login Request - Incoming Request', [
-        'all_data'   => $request->all(),
+        'all_data'   => $request->except('password'),
         'ip'         => $request->ip(),
         'method'     => $request->method(),
         'url'        => $request->fullUrl(),

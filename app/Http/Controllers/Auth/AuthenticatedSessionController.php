@@ -39,6 +39,10 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
+        if (Auth::user()->hasRole('one_w')) {
+            return redirect()->route('one-w.search');
+        }
+
         if(Auth::user()->hasRole('admin')){
             return redirect()->intended('users');
         }

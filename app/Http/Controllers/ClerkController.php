@@ -406,18 +406,18 @@ class ClerkController extends Controller
     {
         try {
             $request->validate([
-                'request_id' => 'required|exists:requests,id',
+                'request_id' => 'required|exists:request_copy,id',
                 'appointment' => 'required|date'
             ]);
 
             $appointmentDate = \Carbon\Carbon::parse($request->appointment);
-            $countForDay = DB::table('requests')
+            $countForDay = DB::table('request_copy')
                 ->whereDate('appointment_date', $appointmentDate->toDateString())
                 ->count();
 
             // New appointment number for the date
             $appointmentNumber = $countForDay + 1;
-            DB::table('requests')->updateOrInsert(
+            DB::table('request_copy')->updateOrInsert(
                 ['id' => $request->request_id],
                 [
                     'appointment_date' => $request->appointment,
@@ -850,7 +850,7 @@ class ClerkController extends Controller
             ])->where('id', $data->property_id)->first();
 
             $request = Requests::with(['dummyreceiver', 'dummywitness', 'participants.owner', 'participants.representative'])->where('id', $id)->first();
-            $previous = DB::table('requests')
+            $previous = DB::table('request_copy')
                 ->where('property_id', $data->property_id)
                 ->where('id', '<', $id)
                 ->whereIn('request_type', [1, 2, 3])
@@ -1056,7 +1056,7 @@ class ClerkController extends Controller
             ])->where('id', $data->property_id)->first();
 
             $request = Requests::with(['dummyreceiver', 'dummywitness', 'participants.owner', 'participants.representative'])->where('id', $id)->first();
-            $previous = DB::table('requests')
+            $previous = DB::table('request_copy')
                 ->where('property_id', $data->property_id)
                 ->where('id', '<', $id)
                 ->whereIn('request_type', [1, 2, 3])

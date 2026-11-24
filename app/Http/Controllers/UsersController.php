@@ -26,7 +26,7 @@ class UsersController extends Controller
     {
         $exist = DB::table('transfer_files')->where('request_id', $id)->first();
 
-        $request = DB::table('requests')->where('id', $id)->first();
+        $request = DB::table('request_copy')->where('id', $id)->first();
         $property = Property::where('id', $exist->property_id)->first();
 
         if ($request->request_type == 1) {

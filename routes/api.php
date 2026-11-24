@@ -23,7 +23,8 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 use App\Http\Controllers\Api\ApiController;
 Route::post('/check-cnic',[CaptchaController::class,'checkCnic'])->name('check.cnic');
 Route::post('/checkauthorizedlogin', [ApiController::class, 'checkAuthorizedLogin']);
-Route::post('/storeauthorizedloginrequest', [ApiController::class, 'storeAuthorizedLoginRequest']);
+Route::post('/storeauthorizedloginrequest', [ApiController::class, 'storeAuthorizedLoginRequest'])
+    ->middleware(\App\Http\Middleware\RequireVerifiedRegistrationOtp::class);
 Route::post('/login', [ApiController::class, 'login']);
 Route::post('/add-profile-picture', [ApiController::class, 'addProfilePicture']);
 Route::post('/get-properties-by-cnic', [ApiController::class, 'getPropertiesByCnic']);
