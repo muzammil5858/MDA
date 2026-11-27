@@ -1,26 +1,15 @@
-<x-app-layout>
-<div class="ow-shell">
-    @if(session('success'))<div class="alert alert-success" role="status">{{ session('success') }}</div>@endif
-    <section class="ow-card">
-        <table class="ow-table">
-            <thead><tr><th>Request</th><th>Property</th><th>Plot</th><th>Request type</th><th>Status</th><th>Submitted</th><th>Action</th></tr></thead>
-            <tbody>
-                @forelse($requests as $submission)
-                    <tr>
-                        <td data-label="Request"><strong>#{{ $submission->id }}</strong></td>
-                        <td data-label="Property"><strong>{{ $submission->property_snapshot['sector'] ?? '—' }}</strong><span class="ow-cell-muted">Block {{ $submission->property_snapshot['block'] ?? '—' }} · Sub-block {{ $submission->property_snapshot['sub_block'] ?? '—' }}</span></td>
-                        <td data-label="Plot"><strong>{{ $submission->property_snapshot['plot_no'] ?? '—' }}</strong></td>
-                        <td data-label="Request type" class="ow-cell-type">{{ $submission->type->name }}<span class="ow-type-urdu" lang="ur" dir="rtl">{{ $submission->type->name_ur }}</span></td>
-                        <td data-label="Status"><span class="ow-status" data-status="{{ strtolower($submission->status) }}">{{ $submission->status }}</span></td>
-                        <td data-label="Submitted">{{ $submission->created_at->format('d M Y') }}</td>
-                        <td data-label="Action" class="ow-cell-actions"><div class="ow-actions"><a class="ow-button" href="{{ route('one-w.show', $submission) }}">Detail</a><a class="ow-button ow-button--primary" href="{{ route('one-w.track', $submission) }}">Track</a></div></td>
-                    </tr>
-                @empty
-                    <tr><td colspan="7" class="ow-empty">No submitted requests.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
-    </section>
-    <div class="ow-pagination">{{ $requests->links() }}</div>
-</div>
-</x-app-layout>
+<x-app-layout>@include('one-w.service-styles')<div class="sr-page"><header class="sr-header"><a class="sr-round" href="{{ route('one-w.home') }}">←</a><div><h1>Service Requests</h1><p>Manage your property requests</p></div><a class="sr-round" href="{{ route('one-w.new') }}">＋</a></header>
+<nav class="sr-tabs"><a class="selected" href="{{ route('one-w.requests') }}">⌁ Track</a><a href="{{ route('one-w.new') }}">⊕ New Request</a><a href="{{ route('one-w.orders') }}">▤ Orders</a></nav>
+<section class="sr-greeting"><p>Welcome,</p><h2>{{ trim(auth()->user()->name??'') ?: 'User' }}</h2><p>Track and manage your property requests</p></section>
+<div class="sr-counts"><div><i class="fas fa-layer-group"></i><strong>{{ $counts['total'] }}</strong><span>Total</span></div><div><i class="far fa-clock" style="color:#ed9b16"></i><strong>{{ $counts['pending'] }}</strong><span>Pending</span></div><div><i class="far fa-check-circle"></i><strong>{{ $counts['approved'] }}</strong><span>Approved</span></div></div>
+<div class="sr-list"><div class="sr-list-title"><h2>Property Requests</h2><a class="ow-button ow-button--primary" href="{{ route('one-w.new') }}">＋ New Request</a></div>
+@forelse($requests as $submission)
+@php
+$cardSteps = app(\App\Services\UserRequestProgress::class)->get($submission);
+$completedSteps = collect($cardSteps)->where('state', 'done')->count();
+$totalSteps = count($cardSteps);
+@endphp
+<article @if($submission->record_clerk_status==='rejected') data-rejected-edit="{{ route('one-w.create',[$submission->property_id,'request_type_id'=>$submission->request_type_id]) }}" tabindex="0" aria-label="Edit rejected request" @endif class="sr-card {{ $submission->record_clerk_status==='approved'?'approved':'' }}"><div class="sr-card-top"><strong># REQ-{{ str_pad($submission->id,4,'0',STR_PAD_LEFT) }}</strong><span class="sr-badge">{{ $submission->record_clerk_status==='approved'?'Approved':($submission->record_clerk_status==='rejected'?'Rejected':'Under Review') }}</span></div><h3>⌂ Plot {{ $submission->property_snapshot['plot_no']??'—' }}, Sector {{ $submission->property_snapshot['sector']??'—' }}</h3><p class="sr-type">Block {{ $submission->property_snapshot['block']??'—' }} · {{ $submission->type?->name }}</p><div class="sr-meta"><div><span>Applicant Name</span><strong>{{ collect($submission->current_owners_snapshot ?? [])->pluck('applicant_name')->filter()->implode(', ') ?: '—' }}</strong></div><div><span>Requested</span><strong>{{ $submission->created_at->format('d M Y') }}</strong></div></div><div class="sr-card-progress"><div class="sr-progress-caption"><span>Progress</span><strong>{{ $completedSteps }}/{{ $totalSteps }} Steps</strong></div><div class="sr-progress-bar" role="progressbar" aria-label="Request progress" aria-valuemin="0" aria-valuemax="{{ $totalSteps }}" aria-valuenow="{{ $completedSteps }}"><span style="width:{{ $totalSteps ? round($completedSteps / $totalSteps * 100) : 0 }}%"></span></div></div>@if($submission->record_clerk_status==='rejected')<a class="sr-track" style="display:block" href="{{ route('one-w.create',[$submission->property_id,'request_type_id'=>$submission->request_type_id]) }}">Edit / Update Request <span>→</span></a>@else<button class="sr-track" data-request-track="requestTrack{{ $submission->id }}">Track / View Details <span>→</span></button>@endif</article>
+<dialog class="sr-modal" id="requestTrack{{ $submission->id }}" aria-label="Request Details"><div class="sr-modal-head"><button class="sr-round" type="button" data-close-track>×</button><h2>Request Details</h2><p>REQ-{{ str_pad($submission->id,4,'0',STR_PAD_LEFT) }}</p></div><div class="sr-modal-body">@include('one-w.request-progress')</div></dialog>
+@empty<div class="sr-card">No submitted requests yet. Select New to create a request for your property.</div>@endforelse
+{{ $requests->links() }}</div></div><script>document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('[data-rejected-edit]').forEach(card=>{card.style.cursor='pointer';card.addEventListener('click',event=>{if(!event.target.closest('a,button'))location.href=card.dataset.rejectedEdit;});card.addEventListener('keydown',event=>{if(event.target===card && event.key==='Enter')location.href=card.dataset.rejectedEdit;});});document.querySelectorAll('[data-request-track]').forEach(button=>button.addEventListener('click',()=>document.getElementById(button.dataset.requestTrack).showModal()));document.querySelectorAll('[data-close-track]').forEach(button=>button.addEventListener('click',()=>button.closest('dialog').close()));});</script></x-app-layout>

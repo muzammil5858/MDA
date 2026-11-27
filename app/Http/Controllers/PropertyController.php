@@ -313,8 +313,16 @@ class PropertyController extends Controller
     {
         $data = Property::with(['payment', 'plotHistories', 'attachment', 'sector', 'block'])
             ->where('user_id', auth()->id())
-            ->latest()
-            ->get();
+            ->get()
+            ->sort(function ($left, $right) {
+                $leftPlot = trim((string) $left->plot_no);
+                $rightPlot = trim((string) $right->plot_no);
+                if ($leftPlot === '' || $rightPlot === '') {
+                    return ($leftPlot === '') <=> ($rightPlot === '');
+                }
+                return strnatcasecmp($leftPlot, $rightPlot) ?: ($left->id <=> $right->id);
+            })
+            ->values();
 
         return view('property.Entries_List', compact('data'));
     }

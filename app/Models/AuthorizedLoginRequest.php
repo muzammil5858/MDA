@@ -12,6 +12,9 @@ class AuthorizedLoginRequest extends Model
     protected $table = 'authorized_login_requests';
 
     protected $fillable = [
+        'registration_source',
+        'temporary_password',
+        'temporary_password_generated_at',
         'cnic',
         'phone_no',
         'email',

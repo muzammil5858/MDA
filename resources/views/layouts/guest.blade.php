@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>MDHA - AJK</title>
+        <title>MDA - AJK</title>
         <link rel="icon" href="{{ asset('favicon.jfif') }}" type="image/png">
 
         <!-- Fonts -->
@@ -16,11 +16,11 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body >
-    
+
             <div class="font-sans text-gray-900 antialiased">
                 {{ $slot }}
             </div>
-        
+
     </body>
 </html>
 

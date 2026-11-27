@@ -39,7 +39,11 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        if (Auth::user()->hasRole('one_w')) {
+        if (Auth::user()->must_change_password) {
+            return redirect()->route('password.initial.show');
+        }
+
+        if (Auth::user()->hasRole('one_w') && !Auth::user()->hasRole('user')) {
             return redirect()->route('one-w.search');
         }
 
@@ -50,10 +54,13 @@ class AuthenticatedSessionController extends Controller
             return redirect()->route('mdaqaproperty');
         }
         if(Auth::user()->hasRole('user')){
-            return redirect('/properties-list');
+            return redirect()->route('one-w.home');
         }
         if(Auth::user()->hasRole('record-clerk')){
-            return redirect('/transfer-request-file');
+            return redirect()->route('one-w.review.index');
+        }
+        if (Auth::user()->hasAnyRole(['town_planner', 'Accountant', 'lawyer'])) {
+            return redirect()->route('one-w.hdm.index');
         }
         if(Auth::user()->hasRole('director')){
             return redirect('/dashboard');
@@ -73,6 +80,6 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return redirect()->route('login');
     }
 }

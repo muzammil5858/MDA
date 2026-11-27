@@ -1004,12 +1004,14 @@ class QAController extends Controller
             ->when($allowedSectorIds, fn($q) => $q->whereIn('sector_id', $allowedSectorIds))
             ->when($allowedBlockIds,  fn($q) => $q->whereIn('block_id', $allowedBlockIds))
             ->get()
-            ->sortBy(fn ($property) => [
-                $property->sector->name ?? '',
-                $property->block->name ?? '',
-                $property->subBlock->name ?? '',
-                $property->application_no ?? '',
-            ])
+            ->sort(function ($left, $right) {
+                $leftPlot = trim((string) $left->plot_no);
+                $rightPlot = trim((string) $right->plot_no);
+                if ($leftPlot === '' || $rightPlot === '') {
+                    return ($leftPlot === '') <=> ($rightPlot === '');
+                }
+                return strnatcasecmp($leftPlot, $rightPlot) ?: ($left->id <=> $right->id);
+            })
             ->values();
 
         return view('qa.mdaqaproperty', compact('data', 'heading', 'blockDetails'));
@@ -1725,4 +1727,110 @@ class QAController extends Controller
         $files = YourModel::where('status', 'remaining')->paginate(10);
         return response()->json($files);
     }
+
+public function renamePlotFolders(Request $request)
+{
+    $dryRun  = $request->boolean('dry_run', false); // default: sirf preview
+    $relBase = 'MANGLA_HAMLET/I';
+    $absBase = storage_path('app/public/' . $relBase);
+
+    $report = ['both_done' => [], 'only_server' => [], 'only_db' => [], 'none' => []];
+
+
+    foreach (File::directories($absBase) as $dir) {
+        $old = basename($dir);
+
+        // sirf plot folders, aur jin ke end mein _1 pehle se nahi laga
+        if (!str_starts_with($old, 'Plot') || str_ends_with($old, '_I')) {
+            continue;
+        }
+
+        // end ke saare _ hata kar _1 lagao
+        $new       = rtrim($old, '_') . '_I';
+        $oldPrefix = "$relBase/$old/";
+        $newPrefix = "$relBase/$new/";
+
+        // agar naya folder pehle se maujood hai to skip (overwrite se bachne ke liye)
+        if (file_exists("$absBase/$new")) {
+            $report['none'][] = [
+                'id'         => null,
+                'old_path'   => $oldPrefix,
+                'new_path'   => $newPrefix,
+                'db_updated' => false,
+                'server_ok'  => false,
+                'error'      => 'Naya folder pehle se maujood hai, manually dekho',
+            ];
+            continue;
+        }
+
+        // 1. DB se is folder ki files
+        $rows = DB::table('attchements')
+            ->where('property_document', 'like', $oldPrefix . '%')
+            ->get(['id', 'property_document']);
+
+
+        // 2. Server pe folder rename
+        $folderRenamed = false;
+        $folderError   = null;
+
+        if (!$dryRun) {
+            if (@rename($dir, "$absBase/$new")) {
+                $folderRenamed = true;
+            } else {
+                $folderError = 'Server folder rename nahi hua';
+            }
+        }
+
+        // 3 & 4. Har file ki DB entry update + check
+        foreach ($rows as $row) {
+            $rest    = substr($row->property_document, strlen($oldPrefix));
+            $newPath = $newPrefix . $rest;
+            $dbDone  = false;
+            $dbError = null;
+
+            if (!$dryRun && $folderRenamed) {
+                try {
+                    DB::table('attchements')
+                        ->where('id', $row->id)
+                        ->update(['property_document' => $newPath]);
+                    $dbDone = true;
+                } catch (\Throwable $e) {
+                    $dbError = $e->getMessage();
+                }
+            }
+
+            $serverDone = $folderRenamed
+                && file_exists(storage_path('app/public/' . $newPath));
+
+            $item = [
+                'id'         => $row->id,
+                'old_path'   => $row->property_document,
+                'new_path'   => $newPath,
+                'db_updated' => $dbDone,
+                'server_ok'  => $serverDone,
+                'error'      => $dbError ?? $folderError,
+            ];
+
+            if ($dbDone && $serverDone)      $report['both_done'][]   = $item;
+            elseif ($serverDone && !$dbDone) $report['only_server'][] = $item;
+            elseif ($dbDone && !$serverDone) $report['only_db'][]     = $item;
+            else                             $report['none'][]        = $item;
+        }
+    }
+
+    return response()->json([
+        'dry_run' => $dryRun,
+        'summary' => [
+            'both_done'   => count($report['both_done']),
+            'only_server' => count($report['only_server']),
+            'only_db'     => count($report['only_db']),
+            'none'        => count($report['none']),
+        ],
+        'details' => $report,
+    ]);
+}
+
+
+
+
 }

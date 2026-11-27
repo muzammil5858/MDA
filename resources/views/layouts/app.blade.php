@@ -60,5 +60,8 @@
         {{-- Any view that does @push('scripts') needs this to actually render --}}
         @stack('scripts')
 
-    </body>
+    @if(auth()->check() && auth()->user()->hasRole('user'))
+@include('one-w.mobile-portal')
+@endif
+</body>
 </html>

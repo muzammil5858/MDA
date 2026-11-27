@@ -55,8 +55,8 @@
 
 
 
- @if(auth()->user()->hasRole('one_w'))
-    <li class="nav-item"><a href="{{ route('one-w.search') }}" class="nav-link side-item"><i class="nav-icon fas fa-search"></i><p class="nav-heading">Property Search</p></a></li>
+ @if(auth()->user()->hasRole('one_w') && !auth()->user()->hasRole('user'))
+    <li class="nav-item"><a href="{{ route('one-w.search') }}" class="nav-link side-item"><i class="nav-icon fas fa-search"></i><p class="nav-heading">Request</p></a></li>
     <li class="nav-item"><a href="{{ route('one-w.requests') }}" class="nav-link side-item"><i class="nav-icon fas fa-list"></i><p class="nav-heading">My Requests</p></a></li>
  @elseif(auth()->user()->hasRole('QA'))
 
@@ -86,141 +86,43 @@
     </li>
 
           @elseif(auth()->user()->hasRole('user'))
-          <li class="nav-item">
-            <a href="{{route('property_list')}}" class="nav-link side-item">
-              <i class="nav-icon fas fa-file"></i>
-              <p class="nav-heading">
-              Transfer File
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-            <a href="{{route('trackApplication')}}" class="nav-link side-item">
-              <i class="nav-icon fas fa-file"></i>
-              <p class="nav-heading">
-              Track Application
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-            <a href="{{route('AppointmentBook')}}" class="nav-link side-item">
-              <i class="nav-icon fas fa-file"></i>
-              <p class="nav-heading">
-              Book Appointment
-              </p>
-            </a>
-          </li>
+          <li class="nav-item"><a href="{{ route('one-w.details') }}" class="nav-link side-item"><i class="nav-icon fas fa-file-alt"></i><p class="nav-heading">Detail</p></a></li>
+          <li class="nav-item"><a href="{{ route('one-w.requests') }}" class="nav-link side-item"><i class="nav-icon fas fa-list"></i><p class="nav-heading">My Requests</p></a></li>
+          <li class="nav-item"><a href="{{ route('one-w.search') }}" class="nav-link side-item"><i class="nav-icon fas fa-search"></i><p class="nav-heading">Request</p></a></li>
           @elseif(auth()->user()->hasRole('record-clerk'))
-
-          <li class="nav-item">
-            <a href="{{route('transferRequest_list')}}" class="nav-link side-item">
-              <i class="nav-icon fas fa-file"></i>
-              <p class="nav-heading">
-              Requests
-              </p>
-            </a>
-            </li>
-            <li class="nav-item">
-              <a href="{{route('acceptedRequest_list')}}" class="nav-link side-item">
-                <i class="nav-icon fas fa-file"></i>
-                <p class="nav-heading">
-                Accepted Requests
-                </p>
+          @php($sidebarRequestTypes = \App\Models\OneWindowRequestType::where('is_active', true)->orderBy('id')->get())
+          @foreach($sidebarRequestTypes as $sidebarType)
+            @php($isRequestTypeOpen = (int)request('request_type_id') === $sidebarType->id)
+            <li class="nav-item has-treeview {{ $isRequestTypeOpen ? 'menu-open' : '' }}">
+              <a href="#" class="nav-link side-item {{ $isRequestTypeOpen ? 'active' : '' }}">
+                <i class="nav-icon fas fa-exchange-alt"></i><p class="nav-heading">{{ $sidebarType->name === 'Transfer' ? 'Property Transfer' : $sidebarType->name }}<i class="right fas fa-angle-left"></i></p>
               </a>
+              <ul class="nav nav-treeview">
+                @foreach([
+                  ['Requests','one-w.review.index',[]],
+                  ['Approved Requests','one-w.review.index',['status'=>'approved']],
+                  ['Rejected Requests','one-w.review.index',['status'=>'rejected']],
+                  ['Objection Requests','one-w.review.index',['status'=>'objection']],
+                ] as [$menuLabel,$menuRoute,$menuParams])
+                  <li class="nav-item"><a href="{{ route($menuRoute,$menuParams+['request_type_id'=>$sidebarType->id]) }}" class="nav-link side-item"><i class="far fa-circle nav-icon"></i><p class="nav-heading">{{ $menuLabel }}</p></a></li>
+                @endforeach
+                @if($sidebarType->name === 'Transfer')
+                @foreach([
+                  ['Book Appointment','one-w.appointments.index',[]],
+                  ['Appointment List','one-w.appointments.index',['list'=>'booked']],
+                  ['Re-Schedule Appointment','one-w.appointments.index',['list'=>'rescheduled']],
+                  ['Document Attachments','one-w.documents.index',[]],
+                  ['Attached Docs','one-w.documents.index',['mode'=>'attached']],
+                  ['Final Files','one-w.documents.final',[]],
+                  ['Files','filesQA',[]],
+                  ['Files QA','Qafiles',[]],
+                ] as [$menuLabel,$menuRoute,$menuParams])
+                  <li class="nav-item"><a href="{{ route($menuRoute,$menuParams+['request_type_id'=>$sidebarType->id]) }}" class="nav-link side-item"><i class="far fa-circle nav-icon"></i><p class="nav-heading">{{ $menuLabel }}</p></a></li>
+                @endforeach
+                @endif
+              </ul>
             </li>
-            <li class="nav-item">
-              <a href="{{route('rejectedRequest_list')}}" class="nav-link side-item">
-                <i class="nav-icon fas fa-file"></i>
-                <p class="nav-heading">
-                Rejected Requests
-                </p>
-              </a>
-            </li>
-            <li class="nav-item">
-              <a href="{{route('objectionRequest_list')}}" class="nav-link side-item">
-                <i class="nav-icon fas fa-file"></i>
-                <p class="nav-heading">
-                Objection Requests
-                </p>
-              </a>
-            </li>
-
-
-          <li class="nav-item">
-            <a href="#" class="nav-link side-item">
-              <i class="nav-icon fa fa-calendar"></i>
-              <p class="nav-heading">
-                Appointment
-
-                <i class="right fas fa-angle-left"></i>
-              </p>
-            </a>
-            <ul class="nav nav-treeview">
-              <li class="nav-item">
-                <a  href="{{route('scheduleAppointment')}}" class="nav-link side-item">
-                  <i class="far fa-circle nav-icon"></i>
-                  <p class="nav-heading">Book Appointment
-                  </p>
-                </a>
-              </li>
-              <li class="nav-item">
-                <a href="{{route('list.appointment')}}" class="nav-link side-item">
-                  <i class="far fa-circle nav-icon"></i>
-                  <p class="nav-heading">Appointment List</p>
-                </a>
-              </li>
-              <li class="nav-item">
-                <a href="{{route('rescheduleAppointment')}}" class="nav-link side-item">
-                  <i class="far fa-circle nav-icon"></i>
-                  <p class="nav-heading">Re-Schedule Appointment</p>
-                </a>
-              </li>
-
-            </ul>
-          </li>
-          <li class="nav-item">
-              <a href="{{route('transferRequestList')}}" class="nav-link side-item">
-                <i class="nav-icon fas fa-file"></i>
-                <p class="nav-heading">
-                Documents Attachements
-                </p>
-              </a>
-            </li>
-            <li class="nav-item">
-              <a href="{{route('attachedFileList')}}" class="nav-link side-item">
-                <i class="nav-icon fas fa-file"></i>
-                <p class="nav-heading">
-                Attached Docs List
-                </p>
-              </a>
-            </li>
-
-            <li class="nav-item">
-              <a href="{{route('addedDetailFiles')}}" class="nav-link side-item">
-                <i class="nav-icon fas fa-file"></i>
-                <p class="nav-heading">
-                Final Files
-                </p>
-              </a>
-            </li>
-
-          <li class="nav-item">
-            <a href="{{route('filesQA')}}" class="nav-link side-item">
-              <i class="nav-icon fa fa-calendar"></i>
-              <p class="nav-heading">
-                Files
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-            <a href="{{route('Qafiles')}}" class="nav-link side-item">
-              <i class="nav-icon fa fa-calendar"></i>
-              <p class="nav-heading">
-                Files QA
-              </p>
-            </a>
-          </li>
-        </li>
+          @endforeach
           @elseif(auth()->user()->hasRole('DD'))
           <li class="nav-item">
             <a href="{{route('transferRequest_list')}}" class="nav-link side-item">
@@ -417,6 +319,7 @@
               </a>
             </li>
           @elseif(auth()->user()->hasRole('front-desk'))
+          <li class="nav-item"><a href="{{ route('fd.authorizedLogins') }}" class="nav-link side-item {{ request()->routeIs('fd.authorizedLogins') ? 'active' : '' }}"><i class="nav-icon fas fa-user-check"></i><p class="nav-heading">Authorized Logins</p></a></li>
           {{-- <li class="nav-item">
             <a href="#" class="nav-link side-item">
               <i class="nav-icon fas fa-user-alt"></i>
@@ -465,7 +368,11 @@
             </a>
           </li>
           @elseif(auth()->user()->hasRole('head-clerk'))
-          @elseif(auth()->user()->hasRole('HDM'))
+          @elseif(auth()->user()->hasAnyRole(['town_planner', 'Accountant', 'lawyer']))
+          <li class="nav-item"><a href="{{ route('one-w.hdm.index') }}" class="nav-link side-item"><i class="nav-icon fas fa-file"></i><p class="nav-heading">Requests</p></a></li>
+          @elseif(auth()->user()->hasAnyRole(['HDM', 'hdm']))
+          <li class="nav-item"><a href="{{ route('one-w.hdm.index') }}" class="nav-link side-item"><i class="nav-icon fas fa-file"></i><p class="nav-heading">One Window Requests</p></a></li>
+
            <li class="nav-item">
             <a href="{{route('hdm.pendingRequests')}}" class="nav-link side-item">
               <i class="nav-icon fas fa-desktop"></i>

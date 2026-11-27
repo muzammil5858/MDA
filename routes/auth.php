@@ -15,7 +15,11 @@ Route::middleware('guest')->group(function () {
     Route::get('register', [RegisteredUserController::class, 'create'])
                 ->name('register');
 
-    Route::post('register', [RegisteredUserController::class, 'store']);
+    Route::post('register', [RegisteredUserController::class, 'store'])
+        ->middleware([\App\Http\Middleware\RequireVerifiedRegistrationOtp::class, 'throttle:10,1']);
+    Route::post('register/check-cnic', [RegisteredUserController::class, 'checkCnic'])->middleware('throttle:10,1')->name('register.check');
+    Route::post('register/send-otp', [RegisteredUserController::class, 'sendOtp'])->middleware('throttle:3,1')->name('register.otp');
+    Route::post('register/verify-otp', [RegisteredUserController::class, 'verify'])->middleware('throttle:10,1')->name('register.verify');
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
                 ->name('login');
@@ -36,6 +40,9 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
+    Route::get('initial-password', [\App\Http\Controllers\Auth\InitialPasswordController::class, 'show'])->name('password.initial.show');
+    Route::post('initial-password', [\App\Http\Controllers\Auth\InitialPasswordController::class, 'update'])->name('password.initial.update');
+
     Route::get('verify-email', EmailVerificationPromptController::class)
                 ->name('verification.notice');
 

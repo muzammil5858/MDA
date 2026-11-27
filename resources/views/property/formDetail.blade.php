@@ -1031,4 +1031,7 @@
             @endif
         });
     </script>
+@isset($reviewSubmission)
+    @include('one-w.review-panel', ['submission' => $reviewSubmission, 'queue' => $reviewQueue])
+@endisset
 </x-app-layout>

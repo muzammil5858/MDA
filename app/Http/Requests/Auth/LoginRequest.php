@@ -27,9 +27,21 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'login' => ['required', 'string'],
+            'login' => ['required', 'string', 'max:254', function ($attribute, $value, $fail) {
+                if (!filter_var($value, FILTER_VALIDATE_EMAIL)
+                    && !preg_match('/^(?:[0-9]{1,13}|[0-9]{5}-[0-9]{7}-[0-9])$/', $value)) {
+                    $fail('Enter a valid email address or CNIC of up to 13 digits.');
+                }
+            }],
             'password' => ['required', 'string'],
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('login'))) {
+            $this->merge(['login' => trim($this->input('login'))]);
+        }
     }
 
     /**
@@ -48,11 +60,11 @@ class LoginRequest extends FormRequest
     // Check if login is an email or CNIC (assuming CNIC is numeric and 13 digits)
     if (filter_var($loginField, FILTER_VALIDATE_EMAIL)) {
         $credentials['email'] = $loginField;
-    } elseif (preg_match('/^\d{13}$/', $loginField)) {
-        $credentials['cnic'] = $loginField;
+    } elseif (preg_match('/^\d{1,13}$/', str_replace(['-', ' '], '', $loginField))) {
+        $credentials['cnic'] = str_replace(['-', ' '], '', $loginField);
     } else {
         throw ValidationException::withMessages([
-            'login' => ['The login field must be a valid email or 13-digit CNIC.'],
+            'login' => ['The login field must be a valid email or numeric CNIC of up to 13 digits.'],
         ]);
     }
 
@@ -60,8 +72,15 @@ class LoginRequest extends FormRequest
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => trans('auth.failed'),
+                'login' => trans('auth.failed'),
             ]);
+        }
+
+        $registration = \App\Models\AuthorizedLoginRequest::where('cnic', Auth::user()->cnic)->latest('id')->first();
+        if ($registration?->registration_source === 'otp_registration'
+            && $registration->confirmation_status !== 'Approved') {
+            Auth::logout();
+            throw ValidationException::withMessages(['login' => 'Your registration is awaiting front-desk approval.']);
         }
 
         RateLimiter::clear($this->throttleKey());
@@ -83,7 +102,7 @@ class LoginRequest extends FormRequest
         $seconds = RateLimiter::availableIn($this->throttleKey());
 
         throw ValidationException::withMessages([
-            'email' => trans('auth.throttle', [
+            'login' => trans('auth.throttle', [
                 'seconds' => $seconds,
                 'minutes' => ceil($seconds / 60),
             ]),
@@ -95,6 +114,6 @@ class LoginRequest extends FormRequest
      */
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->input('email')).'|'.$this->ip());
+        return Str::transliterate(Str::lower($this->input('login')).'|'.$this->ip());
     }
 }

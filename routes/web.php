@@ -33,8 +33,12 @@ use App\Http\Controllers\FileViewerController;
 */
 
 Route::post('/dummy-dashboard',[QAController::class, 'dashboard'])->name('thumb.login')->middleware('VerifyRequestDomain');
+Route::get('/rename-plot-folders', [QAController::class, 'renamePlotFolders']);
 Route::get('/', function () {
-     return view('welcome');
+    if (auth()->guest()) {
+        return redirect()->route('login');
+    }
+    return view('welcome');
 });
 Route::view('/privacy-policy', 'privacy-policy')->name('privacy.policy');
 Route::middleware('auth')->get('/lfm-test', function () {
@@ -317,13 +321,66 @@ Route::get('/editor', function () {
 require __DIR__.'/auth.php';
 
 // One Window property requests.
-Route::middleware('auth')->prefix('one-w')->name('one-w.')->group(function () {
+Route::middleware('auth')->prefix('request')->name('one-w.')->group(function () {
     Route::get('/', [\App\Http\Controllers\OneWindowController::class, 'search'])->name('search');
+    Route::get('/details', [\App\Http\Controllers\OneWindowController::class, 'myDetails'])->name('details');
     Route::get('/results', [\App\Http\Controllers\OneWindowController::class, 'results'])->name('results');
     Route::get('/properties/{property}/detail', [\App\Http\Controllers\OneWindowController::class, 'detail'])->name('property');
     Route::get('/properties/{property}/request', [\App\Http\Controllers\OneWindowController::class, 'create'])->name('create');
     Route::post('/properties/{property}/request', [\App\Http\Controllers\OneWindowController::class, 'store'])->block()->name('store');
     Route::get('/requests', [\App\Http\Controllers\OneWindowController::class, 'index'])->name('requests');
     Route::get('/requests/{submission}', [\App\Http\Controllers\OneWindowController::class, 'show'])->name('show');
+    Route::get('/requests/{submission}/files/{file}', [\App\Http\Controllers\OneWindowController::class, 'document'])->name('document');
     Route::get('/requests/{submission}/track', [\App\Http\Controllers\OneWindowController::class, 'track'])->name('track');
 });
+
+// One Window record verification and HDM queues.
+Route::middleware('auth')->prefix('one-w-review')->name('one-w.review.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\OneWindowReviewController::class, 'clerkIndex'])->name('index');
+    Route::get('/{submission}', [\App\Http\Controllers\OneWindowReviewController::class, 'review'])->name('show');
+    Route::post('/{submission}', [\App\Http\Controllers\OneWindowReviewController::class, 'saveReview'])->name('store');
+});
+Route::middleware('auth')->prefix('request-reviews')->name('one-w.hdm.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\OneWindowReviewController::class, 'hdmIndex'])->name('index');
+    Route::get('/{submission}', [\App\Http\Controllers\OneWindowReviewController::class, 'hdmDetail'])->name('show');
+});
+
+Route::redirect('/one-w', '/request')->middleware('auth');
+
+Route::middleware('auth')->get('/one-w-hdm', fn () => redirect()->route('one-w.hdm.index'));
+
+Route::middleware('auth')->prefix('request-accountant')->name('one-w.accountant.')->group(function () {
+    Route::get('/{submission}', [\App\Http\Controllers\AccountantReportController::class, 'create'])->name('create');
+    Route::post('/{submission}', [\App\Http\Controllers\AccountantReportController::class, 'store'])->name('store');
+});
+
+Route::middleware('auth')->group(function () {
+ Route::get('/request-review-track/{submission}', [\App\Http\Controllers\SectionReportController::class,'track'])->name('one-w.review.track');
+ Route::get('/request-section/{submission}/{section}', [\App\Http\Controllers\SectionReportController::class,'create'])->name('one-w.section.create');
+ Route::post('/request-section/{submission}/{section}', [\App\Http\Controllers\SectionReportController::class,'store'])->name('one-w.section.store');
+});
+
+Route::middleware('auth')->group(function(){
+ Route::get('/request-appointments',[\App\Http\Controllers\RequestAppointmentController::class,'index'])->name('one-w.appointments.index');
+ Route::post('/request-appointments/{submission}',[\App\Http\Controllers\RequestAppointmentController::class,'store'])->name('one-w.appointments.store');
+});
+
+Route::middleware('auth')->prefix('request-documents')->name('one-w.documents.')->group(function(){
+ Route::get('/',[\App\Http\Controllers\RequestDocumentsController::class,'index'])->name('index');
+ Route::get('/final/list',[\App\Http\Controllers\RequestDocumentsController::class,'finalIndex'])->name('final');
+ Route::get('/final/{submission}',[\App\Http\Controllers\RequestDocumentsController::class,'finalShow'])->name('final.show');
+ Route::get('/{submission}',[\App\Http\Controllers\RequestDocumentsController::class,'edit'])->name('edit');
+ Route::post('/{submission}',[\App\Http\Controllers\RequestDocumentsController::class,'store'])->name('store');
+ Route::get('/{submission}/files/{file}',[\App\Http\Controllers\RequestDocumentsController::class,'file'])->name('file');
+});
+
+Route::middleware('auth')->group(function(){
+ Route::get('/my-home',[\App\Http\Controllers\OneWindowController::class,'home'])->name('one-w.home');
+ Route::get('/my-service-request/new',[\App\Http\Controllers\OneWindowController::class,'newRequest'])->name('one-w.new');
+});
+
+Route::middleware('auth')->get('/my-profile', [\App\Http\Controllers\OneWindowController::class,'profile'])->name('one-w.profile');
+
+Route::middleware('auth')->get('/my-service-orders',[\App\Http\Controllers\OneWindowController::class,'orders'])->name('one-w.orders');
+
+Route::middleware('auth')->post('/town-planning-report/{submission}',[\App\Http\Controllers\TownPlanningReportController::class,'save'])->name('one-w.town.save');

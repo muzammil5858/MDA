@@ -1,0 +1,21 @@
+<x-app-layout><div class="ow-shell"><div class="ow-toolbar"><h1>{{ $mode==='documents'?'Required File Attachments Form':'Property Request Details' }}</h1><a class="ow-button" href="{{ route('one-w.documents.index',['mode'=>$mode]) }}">Back</a></div>
+@include('one-w.property-summary',['summary'=>$submission->property_snapshot??[]])
+@if($mode==='attached')@include('one-w.application-summary')@endif
+<form method="POST" enctype="multipart/form-data" action="{{ route('one-w.documents.store',$submission) }}">@csrf
+<input type="hidden" name="mode" value="{{ $mode }}"><input type="hidden" name="revision" value="{{ $submission->revision }}">
+@if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
+@if($mode==='documents')<section class="ow-card"><div class="ow-card-body ow-slip-grid">
+@foreach($slips as $key=>$label)<div class="ow-slip-card">@include('one-w.clerk-upload',['label'=>$label,'key'=>'slips.'.$key.'.file','name'=>'slips['.$key.'][file]','accept'=>$key==='other'?'.pdf':'.jpg,.jpeg,.png,.pdf'])
+@if($key!=='other')@foreach(['number'=>[$key==='stamp_duty'?'Stamp No':'Challan No','text'],'amount'=>['Paid Amount','number'],'date'=>['Date','date']] as $field=>$input)<label class="mt-3" for="slip_{{ $key }}_{{ $field }}">{{ $input[0] }}</label><input class="form-control" id="slip_{{ $key }}_{{ $field }}" type="{{ $input[1] }}" name="slips[{{ $key }}][{{ $field }}]" value="{{ old('slips.'.$key.'.'.$field,$saved['slips'][$key][$field]??'') }}" @if($field==='amount') min="0" step="0.01" @endif required>@endforeach @endif</div>@endforeach
+</div></section>
+@else
+@for($i=0;$i<2;$i++)<section class="ow-card"><div class="ow-card-head"><h2>Witness {{ $i+1 }}</h2></div><div class="ow-card-body ow-form-grid">
+@foreach(['name'=>'Witness Name','father_name'=>"Father Name",'cnic'=>'CNIC','address'=>'Address'] as $field=>$label)<div><label for="witness_{{ $i }}_{{ $field }}">{{ $label }}</label><input class="form-control" id="witness_{{ $i }}_{{ $field }}" name="witnesses[{{ $i }}][{{ $field }}]" value="{{ old('witnesses.'.$i.'.'.$field,$saved['witnesses'][$i][$field]??'') }}" @if($field==='cnic') inputmode="numeric" maxlength="13" pattern="[0-9]{1,13}" @endif @if($field!=='address') required @endif></div>@endforeach
+@foreach(['cnic_front'=>'CNIC (Front)','cnic_back'=>'CNIC (Back)'] as $field=>$label)@include('one-w.clerk-upload',['key'=>'witnesses.'.$i.'.'.$field,'name'=>'witnesses['.$i.']['.$field.']','accept'=>'.jpg,.jpeg,.png'])@endforeach
+</div></section>@endfor
+<section class="ow-card"><div class="ow-card-body ow-form-grid"><div><label for="docsDecision">Status</label><select class="form-control" name="decision" id="docsDecision" required><option value="">Select</option><option value="accepted" @selected(old('decision',$saved['decision']??'')==='accepted')>Accept</option><option value="rejected" @selected(old('decision',$saved['decision']??'')==='rejected')>Reject</option></select></div><div><label for="docsRemarks">Remarks</label><textarea class="form-control" id="docsRemarks" name="remarks" dir="auto" required>{{ old('remarks',$saved['remarks']??'') }}</textarea></div><div><label for="docsDate">Date</label><input class="form-control" id="docsDate" name="review_date" type="date" value="{{ old('review_date',$saved['review_date']??today()->toDateString()) }}" required></div></div></section>
+@endif
+<button type="submit" class="ow-button ow-button--primary">Submit</button></form>
+</div><script>
+document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.ow-drop-area').forEach(area=>{const input=area.querySelector('input');let previewUrl;const refresh=()=>{const img=area.querySelector('img');if(previewUrl)URL.revokeObjectURL(previewUrl);const file=input.files[0];area.querySelector('span').textContent=file?file.name:'Click or drag a file to upload';img.hidden=!file||!['image/jpeg','image/png'].includes(file.type);if(!img.hidden){previewUrl=URL.createObjectURL(file);img.src=previewUrl;}};input.addEventListener('change',refresh);area.addEventListener('dragover',e=>e.preventDefault());area.addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length){input.files=e.dataTransfer.files;refresh();}});});});
+</script></x-app-layout>

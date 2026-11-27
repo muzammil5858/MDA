@@ -12,9 +12,20 @@ class OneWindowRequest extends Model
         'property_id' => 'integer',
         'one_w_userid' => 'integer',
         'request_type_id' => 'integer',
+        'revision' => 'integer',
+        'record_clerk_userid' => 'integer',
+        'record_clerk_date' => 'date',
+        'record_clerk_reviewed_at' => 'datetime',
+        'form_data' => 'array',
         'property_snapshot' => 'array',
         'current_owners_snapshot' => 'array',
     ];
+
+    public function scopeForRequestType($query, \Illuminate\Http\Request $request)
+    {
+        $type = $request->validate(['request_type_id' => 'nullable|integer|exists:request_types,id'])['request_type_id'] ?? null;
+        return $query->when($type, fn ($query) => $query->where('request.request_type_id', $type));
+    }
 
     public function trackingProgress(): array
     {
@@ -32,6 +43,16 @@ class OneWindowRequest extends Model
             && in_array(strtolower(trim($this->status ?? '')), ['completed', 'issued'], true);
 
         return compact('stages', 'currentIndex', 'finished');
+    }
+
+    public function submittedBy()
+    {
+        return $this->belongsTo(User::class, 'one_w_userid');
+    }
+
+    public function recordClerk()
+    {
+        return $this->belongsTo(User::class, 'record_clerk_userid');
     }
 
     public function property()

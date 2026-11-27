@@ -14,9 +14,15 @@
             </div>
         </form>
     </div>
+    <link rel="stylesheet" href="{{ asset('plugins/select2/css/select2.min.css') }}">
+    <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
     <script>
     document.addEventListener('DOMContentLoaded', () => {
         const sector = document.getElementById('sector');
+        if (window.jQuery && jQuery.fn.select2) {
+            jQuery('#sector').select2({ placeholder: 'Select sector', width: '100%', minimumResultsForSearch: 0 });
+            jQuery('#sector').on('change', event => { if (!event.originalEvent) sector.dispatchEvent(new Event('change')); });
+        }
         const block = document.getElementById('block');
         const sub = document.getElementById('subBlock');
         const error = document.getElementById('lookupError');

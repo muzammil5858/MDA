@@ -18,7 +18,7 @@ return [
             'title' => 'Section reports',
             'owner' => 'Relevant sections',
             'description' => 'Reports are requested from the relevant sections.',
-            'aliases' => ['Section Reports', 'Reports Launched to Relevant Sections', 'Law', 'Law Section', 'Town Planning', 'Town Planning Section', 'Accounts', 'Accounts Section'],
+            'aliases' => ['Section Reports', 'Reports Launched to Relevant Sections', 'HDM', 'Law', 'Law Section', 'Town Planning', 'Town Planning Section', 'Accounts', 'Accounts Section'],
             'sections' => [
                 ['name' => 'Law Section', 'description' => 'Court cases, stay orders and legal opinion where required.'],
                 ['name' => 'Town Planning Section', 'description' => 'Sector plans and site report with size and coordinates.'],

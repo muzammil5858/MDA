@@ -16,7 +16,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 
 class OtpController extends Controller
 {
@@ -46,6 +45,8 @@ class OtpController extends Controller
             'email' => null,
         ];
 
+        $requestedEmail = blank($requestedEmail) ? null : trim($requestedEmail);
+
         $matches = ($cnic === null ? User::where('phoneno', $phoneNo) : User::whereRaw(
             "REPLACE(REPLACE(cnic, '-', ''), ' ', '') = ?",
             [str_replace(['-', ' '], '', $cnic)]
@@ -59,22 +60,25 @@ class OtpController extends Controller
         }
 
         $purpose = $request->input('purpose', $user === null && $requestedEmail !== null ? 'registration' : 'account');
-        if ($purpose === 'registration' && (!$cnic || !$phoneNo || !$requestedEmail)) {
-            return $this->failure('CNIC, phone_no and email are required for registration OTP.', 422);
+        if ($purpose === 'registration' && (!$cnic || !$phoneNo)) {
+            return $this->failure('CNIC and phone_no are required for registration OTP.', 422);
         }
-        if ($user === null && $purpose === 'registration') {
-            $email = $requestedEmail === null ? null : trim($requestedEmail);
+        if ($purpose === 'registration') {
+            $request->validate(['phone_no' => 'required|digits:11']);
+            app(\App\Services\PropertyRegistrationService::class)->eligibleOwner($cnic);
+            $email = $requestedEmail;
+            $cnic = str_replace(['-', ' '], '', $cnic);
         }
 
         if ($requestedEmail !== null && ($email === null || strcasecmp($email, trim($requestedEmail)) !== 0)) {
             return $this->failure('The email does not match the registered email for this account.', 422);
         }
 
-        if ($cnic !== null && $phoneNo !== null && $user !== null && $user->phoneno !== $phoneNo) {
+        if ($purpose !== 'registration' && $cnic !== null && $phoneNo !== null && $user !== null && $user->phoneno !== $phoneNo) {
             return $this->failure('The phone_no does not match the registered phone number for this CNIC.', 422);
         }
 
-        $cnic = $user?->cnic ?? $cnic;
+        $cnic = $purpose === 'registration' ? $cnic : ($user?->cnic ?? $cnic);
         $otpCode = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $otpRecord = Otp::updateOrCreate(
             $cnic === null ? ['cnic' => null, 'phone_no' => $phoneNo] : ['cnic' => $cnic],
@@ -167,7 +171,7 @@ class OtpController extends Controller
                     return $this->failure('The registered email has changed. Request a new OTP.', 409);
                 }
 
-                $temporaryPassword = Str::random(16);
+                $temporaryPassword = (string) random_int(10000000, 99999999);
                 $passwordHash = Hash::make($temporaryPassword);
                 $user->update(['password' => $passwordHash]);
                 if ($loginRequest?->confirmation_status === 'Approved') {
@@ -184,7 +188,7 @@ class OtpController extends Controller
             }
 
             $verificationToken = ($otpRecord->sms_sent || $otpRecord->delivery_email !== null)
-                && $otpRecord->submission_email !== null && $otpRecord->cnic
+                && $otpRecord->cnic
                 ? bin2hex(random_bytes(32)) : null;
             $otpRecord->update([
                 'is_verified' => true,

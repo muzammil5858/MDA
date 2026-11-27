@@ -75,7 +75,7 @@ class FrontDeskController extends Controller
     public function authorizedLogins()
 {
     $requests = \App\Models\AuthorizedLoginRequest::orderBy('created_at', 'desc')->get();
-    return view('desk.authorized-logins', compact('requests'));
+    return view('qa.frontDeskAuthorized', compact('requests'));
 }
 
 public function generatedCredentials(Request $request)
@@ -120,6 +120,11 @@ public function updateAuthorizedLoginStatus(Request $request, $id)
 
     $loginRequest = \App\Models\AuthorizedLoginRequest::findOrFail($id);
 
+    if ($loginRequest->registration_source === 'otp_registration') {
+        return app(\App\Services\PropertyRegistrationService::class)->review($request, (int) $id);
+    }
+
+
     $request->validate([
         'status' => 'required|in:Pending,Approved,Rejected',
         'remarks' => 'nullable|string|max:1000',
@@ -137,7 +142,7 @@ public function updateAuthorizedLoginStatus(Request $request, $id)
         $generatedPassword = null;
 
         if ($request->status === 'Approved') {
-            $generatedPassword = \Illuminate\Support\Str::random(8);
+            $generatedPassword = (string) random_int(10000000, 99999999);
 
             $user = \App\Models\User::where('cnic', $loginRequest->cnic)->first();
             if (!$user) {

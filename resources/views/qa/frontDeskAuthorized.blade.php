@@ -224,6 +224,12 @@
                                             data-cnic="{{ $r->cnic }}" data-name="{{ $r->user_name }}">
                                         <i class="fas fa-eye"></i>
                                     </button>
+                                    @if ($status === 'Approved' && $r->registration_source === 'otp_registration' && $r->temporary_password)
+                                        <button type="button" class="al-icon approve" title="Resend temporary password"
+                                                data-status="Approved" data-url="{{ $statusUrl($r->id) }}" data-name="{{ $r->user_name }}">
+                                            <i class="fas fa-paper-plane"></i>
+                                        </button>
+                                    @endif
                                     @if ($status !== 'Approved')
                                         <button type="button" class="al-icon approve" title="Approve"
                                                 data-status="Approved" data-url="{{ $statusUrl($r->id) }}" data-name="{{ $r->user_name }}">

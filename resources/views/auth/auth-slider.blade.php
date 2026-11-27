@@ -486,43 +486,7 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('register') }}">
-                    @csrf
-
-                    <div class="field-group">
-                        <label class="modern-label" for="reg-name">{{ __('Name') }}</label>
-                        <input id="reg-name" class="modern-input" type="text" name="name" value="{{ old('name') }}" required autocomplete="name" placeholder="Full name">
-                    </div>
-
-                    <div class="field-group">
-                        <label class="modern-label" for="reg-email">{{ __('Email') }}</label>
-                        <input id="reg-email" class="modern-input" type="email" name="email" value="{{ old('email') }}" required autocomplete="username" placeholder="you@example.com">
-                    </div>
-
-                    <div class="field-row">
-                        <div class="field-group">
-                            <label class="modern-label" for="reg-cnic">{{ __('CNIC') }}</label>
-                            <input id="reg-cnic" class="modern-input" type="text" name="cnic" value="{{ old('cnic') }}" required placeholder="3520112345671">
-                        </div>
-                        <div class="field-group">
-                            <label class="modern-label" for="reg-phone">{{ __('Phone No') }}</label>
-                            <input id="reg-phone" class="modern-input" type="text" name="phoneno" value="{{ old('phoneno') }}" required placeholder="03001234567">
-                        </div>
-                    </div>
-
-                    <div class="field-row">
-                        <div class="field-group">
-                            <label class="modern-label" for="reg-password">{{ __('Password') }}</label>
-                            <input id="reg-password" class="modern-input" type="password" name="password" required autocomplete="new-password" placeholder="Password">
-                        </div>
-                        <div class="field-group">
-                            <label class="modern-label" for="reg-password_confirmation">{{ __('Confirm') }}</label>
-                            <input id="reg-password_confirmation" class="modern-input" type="password" name="password_confirmation" required autocomplete="new-password" placeholder="Re-enter">
-                        </div>
-                    </div>
-
-                    <button type="submit" class="btn-register-submit">{{ __('Register') }}</button>
-                </form>
+                @include('auth.property-signup')
 
                 <div class="mobile-switch-link">
                     {{ __('Already registered?') }} <a href="#" onclick="switchToLogin()">{{ __('Log in') }}</a>
