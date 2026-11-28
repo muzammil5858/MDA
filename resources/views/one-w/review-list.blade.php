@@ -22,7 +22,7 @@
                         <td data-label="Sector">{{ $submission->property_snapshot['sector'] ?? '—' }}</td>
                         <td data-label="Block">{{ $submission->property_snapshot['block'] ?? '—' }}</td>
                         <td data-label="Plot number"><strong>{{ $submission->property_snapshot['plot_no'] ?? '—' }}</strong></td>
-                        <td data-label="Request Type">{{ $submission->type?->name ?? '—' }}<span class="ow-cell-muted" lang="ur" dir="rtl">{{ $submission->type?->name_ur }}</span></td>
+                        <td data-label="Request Type">{{ $submission->type?->name ?? '—' }}@unless(auth()->user()->hasAnyRole(['town_planner','Accountant']))<span class="ow-cell-muted" lang="ur" dir="rtl">{{ $submission->type?->name_ur }}</span>@endunless</td>
                         <td data-label="Status"><span class="ow-status" data-status="{{ $submission->record_clerk_status }}">{{ in_array($submission->submission_route, ['hdm', 'section_reports'], true) ? $submission->status : ucfirst($submission->record_clerk_status) }}</span></td>
                         <td data-label="Action" class="ow-cell-actions">
                             <div class="ow-actions">
@@ -30,7 +30,12 @@
                                     <a class="ow-button ow-button--primary" href="{{ route('one-w.review.show', $submission) }}">{{ $submission->record_clerk_status === 'pending' ? 'Action' : 'Detail' }}</a>
                                     <a class="ow-button" href="{{ route('one-w.review.track', $submission) }}">Track</a>
                                 @else
-                                    <a class="ow-button" href="{{ route('one-w.hdm.show', $submission) }}">Detail</a>
+                                    @if(auth()->user()->hasAnyRole(['town_planner','Accountant']))
+                                        <a class="ow-button" href="{{ route('one-w.hdm.property', $submission) }}">Detail</a>
+                                        <a class="ow-button" href="{{ route('one-w.hdm.show', $submission) }}">Appli.</a>
+                                    @else
+                                        <a class="ow-button" href="{{ route('one-w.hdm.show', $submission) }}">Detail</a>
+                                    @endif
                                     @if(auth()->user()->hasRole('Accountant'))
                                         <a class="ow-button ow-button--primary" href="{{ route('one-w.accountant.create', $submission) }}">Form</a>
                                     @elseif(auth()->user()->hasRole('lawyer') && !auth()->user()->hasRole('town_planner'))

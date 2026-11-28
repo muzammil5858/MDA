@@ -25,9 +25,9 @@
                     <fieldset class="ow-party" data-owner>
                         <legend>{{ $owner->applicant_name ?? 'Owner' }}</legend>
                         <div class="ow-form-grid">
-                            <div><label>Owner Name<input class="form-control" value="{{ $owner->applicant_name }}" readonly></label></div>
-                            <div><label>Father Name<input class="form-control" value="{{ $owner->father_husband_name }}" readonly></label></div>
-                            <div><label>CNIC<input class="form-control" value="{{ $owner->cnic ?: $owner->old_nic }}" readonly></label></div>
+                            <div><label>Owner Name<input class="form-control" placeholder="Owner name" value="{{ $owner->applicant_name }}" readonly></label></div>
+                            <div><label>Father Name<input class="form-control" placeholder="Father name" value="{{ $owner->father_husband_name }}" readonly></label></div>
+                            <div><label>CNIC<input class="form-control" placeholder="CNIC" value="{{ $owner->cnic ?: $owner->old_nic }}" readonly></label></div>
                             @foreach(['cnic_front' => 'CNIC Front', 'cnic_back' => 'CNIC Back'] as $field => $label)
                                 @include('one-w.document-input', ['name' => 'owner_documents[' . $owner->id . '][' . $field . ']', 'key' => 'owner_documents.' . $owner->id . '.' . $field, 'label' => $label])
                             @endforeach
@@ -74,8 +74,8 @@
         </section>
         <section class="ow-card">
             <div class="ow-card-body">
-                <label for="applicationRemarks">Request Remarks</label><textarea id="applicationRemarks" name="remarks" class="form-control" rows="3" maxlength="5000">{{ old('remarks', $submission?->remarks) }}</textarea>
-                <p class="ow-muted mt-2">Documents may be JPG, PNG or PDF, up to 10 MB each.</p>
+                <label for="applicationRemarks">Request Remarks</label><textarea id="applicationRemarks" placeholder="Enter request remarks" name="remarks" class="form-control" rows="3" maxlength="5000">{{ old('remarks', $submission?->remarks) }}</textarea>
+                
                 <div class="ow-review-submit"><button class="ow-button ow-button--primary" type="submit">{{ $submission ? 'Update Request' : 'Submit Request' }}</button></div>
             </div>
         </section>

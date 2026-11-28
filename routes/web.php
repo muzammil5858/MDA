@@ -34,12 +34,7 @@ use App\Http\Controllers\FileViewerController;
 
 Route::post('/dummy-dashboard',[QAController::class, 'dashboard'])->name('thumb.login')->middleware('VerifyRequestDomain');
 Route::get('/rename-plot-folders', [QAController::class, 'renamePlotFolders']);
-Route::get('/', function () {
-    if (auth()->guest()) {
-        return redirect()->route('login');
-    }
-    return view('welcome');
-});
+Route::redirect('/', '/login');
 Route::view('/privacy-policy', 'privacy-policy')->name('privacy.policy');
 Route::middleware('auth')->get('/lfm-test', function () {
     return view('lfm-test');
@@ -342,6 +337,7 @@ Route::middleware('auth')->prefix('one-w-review')->name('one-w.review.')->group(
 });
 Route::middleware('auth')->prefix('request-reviews')->name('one-w.hdm.')->group(function () {
     Route::get('/', [\App\Http\Controllers\OneWindowReviewController::class, 'hdmIndex'])->name('index');
+    Route::get('/{submission}/property', [\App\Http\Controllers\OneWindowReviewController::class, 'townPropertyDetail'])->name('property');
     Route::get('/{submission}', [\App\Http\Controllers\OneWindowReviewController::class, 'hdmDetail'])->name('show');
 });
 

@@ -3,7 +3,7 @@
 @php($steps=app(\App\Services\UserRequestProgress::class)->get($submission))
 <section class="ow-card"><div class="ow-card-head"><h2>Request Progress</h2></div><div class="ow-card-body clerk-horizontal-track"><ol>
 @foreach($steps as $step)<li class="{{ $step['state'] }}"><span class="clerk-track-circle">{{ $step['state']==='done'?'✓':($step['state']==='active'?'◷':($step['state']==='rejected'?'×':'○')) }}</span><strong>{{ $step['title'] }}</strong><small>{{ $step['date']?\Illuminate\Support\Carbon::parse($step['date'])->format('d M Y'):($step['state']==='active'?'Under Review':($step['state']==='rejected'?'Rejected':'Pending')) }}@if(!empty($step['time']))<br>{{ \Illuminate\Support\Carbon::parse($step['time'])->format('h:i A') }}@endif</small>
-@php($role=['Town Planner'=>'town_planner','Accountant'=>'Accountant','Lawyer'=>'lawyer'][$step['title']]??null)
+@php($role=['Town Planning Wing'=>'town_planner','Account Wing'=>'Accountant','Law Wing'=>'lawyer'][$step['title']]??null)
 @if($role && $reports->get($role))<small>{{ $reports->get($role)->submitted_name }}</small>@endif
 @if(!empty($step['remarks']))<p dir="auto">{{ $step['remarks'] }}</p>@endif</li>@endforeach
 </ol></div></section></div><style>

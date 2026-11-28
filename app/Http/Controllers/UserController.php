@@ -31,7 +31,9 @@ class UserController extends Controller
     {
         $roles = Role::pluck('name', 'name')->all();
 
-        return view('users.create', compact('roles'));
+        $sectors = \App\Models\Sector::orderBy('name')->get(['id', 'name']);
+
+        return view('users.create', compact('roles', 'sectors'));
     }
 
     /**
@@ -46,12 +48,16 @@ class UserController extends Controller
             'roles'    => 'required',
             'cnic'     => 'required',
             'phoneno'  => 'required|size:11',
-            'town'     => 'required',
+            'sectors' => 'required|array|min:1',
+            'sectors.*' => 'required|integer|distinct|exists:sectors,id',
         ]);
 
         $input = $data;
 
-        $input['town'] = json_encode($request->town);
+        $sectorIds = array_map('intval', $data['sectors']);
+        unset($input['sectors']);
+        // Keep the existing storage column; its values are sector IDs.
+        $input['town'] = json_encode($sectorIds);
 
         if (auth()->user()->hasRole('front-desk')) {
             $input['source'] = 'fd-' . auth()->user()->id;

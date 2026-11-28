@@ -5,7 +5,7 @@
         <a class="ow-button" href="{{ ($queue ?? '') === 'clerk' ? route('one-w.review.index') : route('one-w.hdm.index') }}">Back to Requests</a>
     </div>
     <section class="ow-card">
-        <div class="ow-card-body"><div class="ow-request-type">{{ $submission->type?->name }}<span class="ow-urdu" lang="ur" dir="rtl">{{ $submission->type?->name_ur }}</span></div></div>
+        <div class="ow-card-body"><div class="ow-request-type">{{ $submission->type?->name }}@unless(auth()->user()->hasRole('town_planner'))<span class="ow-urdu" lang="ur" dir="rtl">{{ $submission->type?->name_ur }}</span>@endunless</div></div>
     </section>
     @if(empty($submission->form_data) && empty($submission->current_owners_snapshot))
         <div class="alert alert-warning" role="alert">This request has no saved application or owner details. The applicant must complete and update the request before it can be reviewed.</div>

@@ -1,6 +1,13 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('applicationForm');
+    // Delegation also covers newly added buyer and representative fields.
+    form.addEventListener('input', event => {
+        const input = event.target;
+        if (!(input instanceof HTMLInputElement) || input.inputMode !== 'numeric' || input.readOnly) return;
+        const limit = input.name.endsWith('[phone]') ? 11 : 13;
+        input.value = input.value.replace(/[^0-9]/g, '').slice(0, limit);
+    });
     const buyers = document.getElementById('buyers');
     const sharedOwner = document.getElementById('sharedOwner');
     const sharedBuyer = document.getElementById('sharedBuyer');

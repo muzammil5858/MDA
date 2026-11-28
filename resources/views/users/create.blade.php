@@ -95,15 +95,7 @@
                                 class="form-control @error('phoneno') is-invalid @enderror">
                         </div>
                         
-                        <div class="mb-3">
-                            <label for="town" class="form-label fw-semibold">Associated Towns:</label>
-                            <select name="town[]" id="town" class="form-select form-control" multiple data-placeholder="Select one or more towns">
-                                <option value="" disabled>Select Town(s)</option>
-                                <option value="1">Town Lahore</option>
-                                <option value="2">Town Karachi</option>
-                                <option value="3">Town Islamabad</option>
-                            </select>
-                        </div>
+
 
                     </div>
                     
@@ -130,25 +122,19 @@
                                 @endforeach
                             </select>
                         </div>
-                        
-                        
-                        <h5 class="mb-3 text-secondary border-bottom pb-2">Biometric Registration</h5>
-                        <div class="border p-3 rounded-3 bg-light">
-                            <label class="form-label fw-semibold">Fingerprint Template:</label>
-                            <div class="file-drop-area pasteButton" 
-                                         
-                                        data-target-img="biometric-user"
-                                        data-target-input="biometric-user"
-                                        data-target="biometric-user"
-                                        >
-                                        <span>CLick to add or update Biometric</span>
-                                        <img id="biometric-user" class="img-preview" src="#"
-                                             />
-                                        </div> 
+                        <div class="mb-3">
+                            <label for="sectors" class="form-label fw-semibold">Associated Sectors:</label>
+                            <select name="sectors[]" id="sectors" class="form-select form-control @error('sectors') is-invalid @enderror" multiple data-placeholder="Select one or more sectors" required>
+                                @foreach($sectors as $sector)
+                                    <option value="{{ $sector->id }}" @selected(in_array($sector->id, old('sectors', [])))>{{ $sector->name }}</option>
+                                @endforeach
+                            </select>
+                            @error('sectors')<div class="text-danger">{{ $message }}</div>@enderror
+                            @error('sectors.*')<div class="text-danger">{{ $message }}</div>@enderror
                         </div>
                         
+                        
                     </div>
-                    <input type="hidden" name="biometric" id="biometric">
                     <div class="col-12 mt-4 text-center">
                         <button type="submit" class="btn btn-primary btn-md px-5 shadow-lg">
                             <i class="bi bi-save me-2"></i> Submit User
@@ -161,112 +147,12 @@
     </div>
 </div>
 
-<div class="modal fade" id="thumbModal" tabindex="-1" aria-labelledby="thumbModalLabel" aria-hidden="true">
-                                <div class="modal-dialog modal-dialog-centered">
-                                    <div class="modal-content text-center p-4">
-                                    <div id="modalIcon" class="mb-3">
-                                        <!-- Icons will be injected here -->
-                                        <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;"></div>
-                                    </div>
-                                    <div id="modalMessage" class="fs-5 fw-semibold">Please place thumb on device...</div>
-                                    </div>
-                                </div>
-                                </div>
-
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
-<script>
-$(document).ready(function () {
 
-    // Make sure thumbData exists
-    window.thumbData = window.thumbData || {};
-
-    // Correct button selection
-    const buttons = document.querySelectorAll('.pasteButton');
-
-    buttons.forEach(button => {
-        button.addEventListener('click', function () {
-
-            const imgId = this.getAttribute('data-target');
-        
-
-            const cnicInput = document.getElementById('cnic');
-            const imgElement = document.getElementById(imgId);
-           
-
-            const cnic = cnicInput ? cnicInput.value : '';
-
-            // Bootstrap modal
-            const modal = new bootstrap.Modal(document.getElementById('thumbModal'));
-            const modalIcon = document.getElementById('modalIcon');
-            const modalMessage = document.getElementById('modalMessage');
-
-            modalIcon.innerHTML = `
-                <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;"></div>
-            `;
-            modalMessage.textContent = 'Please place thumb on device...';
-            modal.show();
-
-            // Button loading UI
-            this.disabled = true;
-            this.querySelector('span').textContent = 'Processing...';
-
-            fetch('http://localhost:9099/api/GetImage', { method: 'POST' })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.Status && data.ImgBase64) {
-
-                        const base64Img = `data:image/bmp;base64,${data.ImgBase64}`;
-
-                        // Show images
-                        if (imgElement) imgElement.src = base64Img;
-                        
-
-                        
-
-                        thumbData[0] = {
-                            image: data.ImgBase64,
-                            cnic: cnic,
-                            code: data.Code,
-                            template: data.TemplateBase64 || null,
-                            deviceType: data.DeviceType || 'Unknown',
-                            status: true,
-                            timestamp: new Date().toISOString()
-                        };
-
-                        // Update hidden form input
-                        document.getElementById('biometric').value = JSON.stringify(thumbData);
-
-                        // Success UI
-                        modalIcon.innerHTML = `<i class="fas fa-check-circle icon-check"></i>`;
-                        modalMessage.textContent = 'Thumb captured successfully! ✅';
-
-                    } else {
-                        modalIcon.innerHTML = `<i class="fas fa-times-circle icon-cross"></i>`;
-                        modalMessage.textContent = data.Message || 'Failed to capture thumb';
-                    }
-                })
-                .catch(error => {
-                    modalIcon.innerHTML = `<i class="fas fa-times-circle icon-cross"></i>`;
-                    modalMessage.textContent = 'Device not responding ❌';
-                    console.error('AJAX Error:', error);
-                })
-                .finally(() => {
-                    setTimeout(() => {
-                        modal.hide();
-                        button.disabled = false;
-                        button.querySelector('span').textContent = 'Click to update Picture';
-                    }, 1500);
-                });
-
-        });
-    });
-
-});
-</script>
 
 
 @endsection

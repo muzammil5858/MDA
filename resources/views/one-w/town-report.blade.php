@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ur" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>رپورٹ برائے شعبہ ٹاؤن</title>
+<title>plot_no: {{ $submission->property_snapshot['plot_no'] ?? $submission->property_id }} Town Planning Report</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" rel="stylesheet">
 <style>
 @page{size:A4;margin:8mm}
@@ -43,8 +43,9 @@ select.sl{flex:none;width:130px;border:0;border-bottom:1.5px dotted #333;backgro
 .act .go{margin-top:12px;padding:9px 26px;border:0;border-radius:6px;background:#1565c0;color:#fff;font-size:14px;cursor:pointer}
 #msg{margin-top:10px;padding:10px;border-radius:5px;display:none;white-space:pre-line}
 @media(max-width:600px){.act .g{grid-template-columns:1fr}}
+.town-back-button{justify-self:start;display:inline-flex;align-items:center;justify-content:center;min-width:76px;padding:8px 18px;border:1px solid #739a7b;border-radius:7px;background:#f1f7f2;color:#245c31;text-decoration:none;font-size:14px;font-weight:600;line-height:1.3;box-sizing:border-box}.town-back-button:hover{background:#dfeee2;border-color:#9cbea4;color:#164c23}
 </style></head><body>
-<div class="bar"><a href="{{ route('one-w.hdm.index') }}" style="color:white;justify-self:start">← Back</a><span id="draftState" style="color:white;text-align:center">Draft</span><button style="justify-self:end" onclick="window.print()">Save as PDF</button></div>
+<div class="bar"><a class="town-back-button" href="{{ route('one-w.hdm.index') }}">Back</a><span id="draftState" style="color:white;text-align:center">Draft</span><button style="justify-self:end" onclick="window.print()">Save as PDF</button></div>
 <div class="sheet">
 <h1>رپورٹ برائے شعبہ ٹاؤن</h1>
 <div class="top"><span>پلاٹ نمبر <input class="f"></span><span>سیکٹر <input class="f"></span><span>تعدادی <input class="f"></span></div>

@@ -18,7 +18,7 @@ class OneWindowReviewController extends Controller
         $this->middleware(function ($request, $next) {
             abort_unless($request->user()->hasAnyRole(['town_planner', 'Accountant', 'lawyer']), 403);
             return $next($request);
-        })->only(['hdmIndex', 'hdmDetail']);
+        })->only(['hdmIndex', 'hdmDetail', 'townPropertyDetail']);
     }
 
     public function clerkIndex(Request $request)
@@ -103,6 +103,16 @@ class OneWindowReviewController extends Controller
         $submission->load(['type', 'submittedBy', 'recordClerk']);
 
         return view('one-w.submitted-application', compact('submission'));
+    }
+
+    public function townPropertyDetail(Request $request, OneWindowRequest $submission)
+    {
+        abort_unless($request->user()->hasAnyRole(['town_planner','Accountant']),403);
+        abort_unless($submission->record_clerk_status === 'approved' && in_array($submission->current_stage,['HDM','Section Reports'],true),404);
+        $property=$submission->property;
+        abort_unless($property,404);
+        $property->load(['payment','plotHistories','attachment','sector','block','subBlock','currentOwners']);
+        return view('property.formDetail',compact('property'));
     }
 
     private function propertyReview(OneWindowRequest $submission, string $queue)
