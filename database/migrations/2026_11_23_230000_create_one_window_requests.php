@@ -10,10 +10,16 @@ return new class extends Migration
 {
     public function up(): void
     {
-        foreach (['request', 'request_types'] as $table) {
-            if (!Schema::hasTable($table . '_copy')) {
-                Schema::rename($table, $table . '_copy');
+        if (!Schema::hasTable('request_copy')) {
+            if (Schema::hasTable('requests') && !Schema::hasColumn('requests', 'one_w_userid')) {
+                Schema::rename('requests', 'request_copy');
+            } elseif (Schema::hasTable('request') && !Schema::hasColumn('request', 'one_w_userid')) {
+                Schema::rename('request', 'request_copy');
             }
+        }
+        if (Schema::hasTable('request_types') && !Schema::hasTable('request_types_copy')
+            && !Schema::hasColumn('request_types', 'name_ur')) {
+            Schema::rename('request_types', 'request_types_copy');
         }
         if (!Schema::hasTable('request_types')) {
             Schema::create('request_types', function (Blueprint $table) {
@@ -23,8 +29,8 @@ return new class extends Migration
                 $table->timestamps();
             });
         }
-        if (!Schema::hasTable('request')) {
-            Schema::create('request', function (Blueprint $table) {
+        if (!Schema::hasTable('requests')) {
+            Schema::create('requests', function (Blueprint $table) {
                 $table->id();
                 $table->unsignedBigInteger('property_id');
                 $table->unsignedBigInteger('one_w_userid');
@@ -59,10 +65,10 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::table('request')->exists()) {
+        if (DB::table('requests')->exists()) {
             throw new RuntimeException('Export the new One Window requests before rolling back this migration.');
         }
-        Schema::drop('request');
+        Schema::drop('requests');
         Schema::drop('request_types');
         Schema::rename('request_copy', 'request');
         Schema::rename('request_types_copy', 'request_types');

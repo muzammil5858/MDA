@@ -22,8 +22,8 @@ return new class extends Migration
                 ]);
             }
         }
-        DB::table('request')->where('submission_route', 'hdm')->update(['submission_route' => 'section_reports']);
-        DB::table('request')->where('current_stage', 'HDM')->update(['current_stage' => 'Section Reports']);
+        DB::table('requests')->where('submission_route', 'hdm')->update(['submission_route' => 'section_reports']);
+        DB::table('requests')->where('current_stage', 'HDM')->update(['current_stage' => 'Section Reports']);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 

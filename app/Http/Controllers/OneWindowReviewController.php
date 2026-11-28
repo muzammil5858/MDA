@@ -30,8 +30,8 @@ class OneWindowReviewController extends Controller
                 if ($clerkStatus === 'rejected') {
                     $query->orWhere('status', 'Rejected')->orWhereExists(function ($docs) {
                         $docs->selectRaw('1')->from('request_clerk_documents as rejected_docs')
-                            ->whereColumn('rejected_docs.request_id', 'request.id')
-                            ->whereColumn('rejected_docs.revision', 'request.revision')
+                            ->whereColumn('rejected_docs.request_id', 'requests.id')
+                            ->whereColumn('rejected_docs.revision', 'requests.revision')
                             ->where('rejected_docs.data->decision', 'rejected');
                     });
                 }

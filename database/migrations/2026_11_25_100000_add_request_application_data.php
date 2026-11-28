@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('request', function (Blueprint $table) {
+        Schema::table('requests', function (Blueprint $table) {
             $table->json('form_data')->nullable();
             $table->string('submission_route', 20)->default('record_clerk')->index();
         });
@@ -16,7 +16,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('request', function (Blueprint $table) {
+        Schema::table('requests', function (Blueprint $table) {
             $table->dropIndex(['submission_route']);
             $table->dropColumn(['form_data', 'submission_route']);
         });

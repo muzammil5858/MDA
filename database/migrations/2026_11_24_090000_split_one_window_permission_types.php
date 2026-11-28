@@ -28,7 +28,7 @@ return new class extends Migration
     public function down(): void
     {
         $ids = DB::table('request_types')->whereIn('name', ['Boundary Wall Permission', 'Map Permission'])->pluck('id');
-        if (DB::table('request')->whereIn('request_type_id', $ids)->exists()) {
+        if (DB::table('requests')->whereIn('request_type_id', $ids)->exists()) {
             throw new RuntimeException('Requests use the separate permission types. Migrate those requests before rollback.');
         }
         DB::table('request_types')->whereIn('id', $ids)->delete();

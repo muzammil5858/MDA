@@ -6,7 +6,7 @@ return new class extends Migration {
  public function up():void {
   Schema::dropIfExists('request_town_reports');
   Schema::create('request_town_reports',function(Blueprint $t){
-   $t->id();$t->foreignId('request_id')->constrained('request');$t->unsignedInteger('revision');$t->foreignId('user_id')->constrained('users');
+   $t->id();$t->foreignId('request_id')->constrained('requests');$t->unsignedInteger('revision');$t->foreignId('user_id')->constrained('users');
             $t->string('plot_no',100)->nullable();
             $t->string('sector',255)->nullable();
             $t->string('size',255)->nullable();

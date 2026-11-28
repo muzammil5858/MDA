@@ -10,7 +10,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('request', function (Blueprint $table) {
+        Schema::table('requests', function (Blueprint $table) {
             $table->string('record_clerk_status', 20)->default('pending')->index();
             $table->text('record_clerk_remarks')->nullable();
             $table->date('record_clerk_date')->nullable();
@@ -18,7 +18,7 @@ return new class extends Migration
             $table->timestamp('record_clerk_reviewed_at')->nullable();
             $table->unsignedInteger('revision')->default(1);
         });
-        DB::table('request')->where('status', 'Submitted')->where('current_stage', 'One Window')
+        DB::table('requests')->where('status', 'Submitted')->where('current_stage', 'One Window')
             ->update(['current_stage' => 'Record Verification']);
         Role::findOrCreate('record-clerk', 'web');
         // Reuse the existing HDM role, including installations with lowercase naming.
@@ -30,7 +30,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('request', function (Blueprint $table) {
+        Schema::table('requests', function (Blueprint $table) {
             $table->dropForeign(['record_clerk_userid']);
             $table->dropIndex(['record_clerk_status']);
             $table->dropColumn([

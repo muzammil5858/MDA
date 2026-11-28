@@ -8,7 +8,7 @@ class RequestAppointmentController extends Controller {
  private function ready() {
   $query=OneWindowRequest::where('record_clerk_status','approved');
   foreach(['town_planner','Accountant','lawyer'] as $role){
-   $query->whereExists(function($q)use($role){$q->selectRaw('1')->from('request_section_submissions as reports')->whereColumn('reports.request_id','request.id')->whereColumn('reports.revision','request.revision')->where('reports.section_role',$role);});
+   $query->whereExists(function($q)use($role){$q->selectRaw('1')->from('request_section_submissions as reports')->whereColumn('reports.request_id','requests.id')->whereColumn('reports.revision','requests.revision')->where('reports.section_role',$role);});
   }
   return $query;
  }

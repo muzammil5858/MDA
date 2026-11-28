@@ -12,7 +12,7 @@ class RequestDocumentsController extends Controller {
  public function index(Request $request){
   $mode=$request->validate(['mode'=>'nullable|in:documents,attached'])['mode']??'documents';
   $query=OneWindowRequest::forRequestType($request)->with('type')->whereNotNull('next_appointment_date')->where('record_clerk_status','approved');
-  if($mode==='attached')$query->whereExists(fn($q)=>$q->selectRaw('1')->from('request_clerk_documents as docs')->whereColumn('docs.request_id','request.id')->whereColumn('docs.revision','request.revision'));
+  if($mode==='attached')$query->whereExists(fn($q)=>$q->selectRaw('1')->from('request_clerk_documents as docs')->whereColumn('docs.request_id','requests.id')->whereColumn('docs.revision','requests.revision'));
   $submissions=$query->latest('updated_at')->paginate(10)->withQueryString();return view('one-w.document-list',compact('submissions','mode'));
  }
  public function edit(Request $request,OneWindowRequest $submission){$this->eligible($submission);$mode=$request->validate(['mode'=>'nullable|in:documents,attached'])['mode']??'documents';$saved=$this->saved($submission);abort_if($mode==='attached' && empty($saved['slips']),404);$slips=self::SLIPS;return view('one-w.clerk-documents',compact('submission','mode','saved','slips'));}
@@ -44,7 +44,7 @@ class RequestDocumentsController extends Controller {
  }
  public function finalIndex(Request $request){
   $submissions=OneWindowRequest::forRequestType($request)->with('type')->whereNotNull('next_appointment_date')->where('record_clerk_status','approved')
-   ->whereExists(fn($q)=>$q->selectRaw('1')->from('request_clerk_documents as docs')->whereColumn('docs.request_id','request.id')->whereColumn('docs.revision','request.revision')->whereNotNull('docs.data->decision'))
+   ->whereExists(fn($q)=>$q->selectRaw('1')->from('request_clerk_documents as docs')->whereColumn('docs.request_id','requests.id')->whereColumn('docs.revision','requests.revision')->whereNotNull('docs.data->decision'))
    ->latest('updated_at')->paginate(10);
   $mode='final';return view('one-w.document-list',compact('submissions','mode'));
  }

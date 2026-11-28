@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class OneWindowRequest extends Model
 {
-    protected $table = 'request';
+    protected $table = 'requests';
     protected $guarded = [];
     protected $casts = [
         'property_id' => 'integer',
@@ -24,7 +24,7 @@ class OneWindowRequest extends Model
     public function scopeForRequestType($query, \Illuminate\Http\Request $request)
     {
         $type = $request->validate(['request_type_id' => 'nullable|integer|exists:request_types,id'])['request_type_id'] ?? null;
-        return $query->when($type, fn ($query) => $query->where('request.request_type_id', $type));
+        return $query->when($type, fn ($query) => $query->where('requests.request_type_id', $type));
     }
 
     public function trackingProgress(): array
