@@ -319,6 +319,7 @@
               </a>
             </li>
           @elseif(auth()->user()->hasRole('front-desk'))
+          <li class="nav-item"><a href="{{ route('fd.registrationCodes') }}" class="nav-link side-item"><i class="nav-icon fas fa-key"></i><p class="nav-heading">Registration Codes</p></a></li>
           <li class="nav-item"><a href="{{ route('fd.authorizedLogins') }}" class="nav-link side-item {{ request()->routeIs('fd.authorizedLogins') ? 'active' : '' }}"><i class="nav-icon fas fa-user-check"></i><p class="nav-heading">Authorized Logins</p></a></li>
           {{-- <li class="nav-item">
             <a href="#" class="nav-link side-item">

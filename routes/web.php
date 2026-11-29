@@ -380,3 +380,5 @@ Route::middleware('auth')->get('/my-profile', [\App\Http\Controllers\OneWindowCo
 Route::middleware('auth')->get('/my-service-orders',[\App\Http\Controllers\OneWindowController::class,'orders'])->name('one-w.orders');
 
 Route::middleware('auth')->post('/town-planning-report/{submission}',[\App\Http\Controllers\TownPlanningReportController::class,'save'])->name('one-w.town.save');
+
+Route::middleware('auth')->get('/frontdesk-registration-codes',[\App\Http\Controllers\RegistrationCodesController::class,'index'])->name('fd.registrationCodes');
