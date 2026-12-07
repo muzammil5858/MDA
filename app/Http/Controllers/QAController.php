@@ -14,7 +14,7 @@ use App\Models\TransferFile;
 use App\Models\Inheritance;
 use App\Models\SmallRequest;
 
-use DB;
+use DB,File;
 
 class QAController extends Controller
 {
@@ -1829,8 +1829,4 @@ public function renamePlotFolders(Request $request)
         'details' => $report,
     ]);
 }
-
-
-
-
 }

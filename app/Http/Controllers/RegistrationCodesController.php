@@ -7,19 +7,39 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 class RegistrationCodesController extends Controller {
- public function index(Request $request){
-  abort_unless($request->user()->hasRole('front-desk'),403);
-  $entries=Otp::where('purpose','registration')->whereNotNull('cnic')->latest('updated_at')->paginate(10);
-  foreach($entries as $entry){
-   $entry->setAttribute('display_temporary_password',null);
-   $registration=AuthorizedLoginRequest::whereRaw("REPLACE(REPLACE(cnic, '-', ''), ' ', '') = ?",[str_replace(['-',' '],'',$entry->cnic)])->latest('id')->first();
-   if($registration?->confirmation_status==='Approved' && $registration->temporary_password){
-    $user=User::whereRaw("REPLACE(REPLACE(cnic, '-', ''), ' ', '') = ?",[str_replace(['-',' '],'',$entry->cnic)])->first();
-    try{$password=Crypt::decryptString($registration->temporary_password);
-     if($user && $user->must_change_password && Hash::check($password,$user->password))$entry->setAttribute('display_temporary_password',$password);
-    }catch(\Illuminate\Contracts\Encryption\DecryptException $e){ /* Unavailable credentials stay hidden. */ }
-   }
-  }
-  return response()->view('desk.registration-codes',compact('entries'))->header('Cache-Control','private, no-store, max-age=0')->header('Pragma','no-cache');
- }
+public function generatedCredentials(Request $request)
+{
+    abort_unless($request->user()->hasRole('front-desk'), 403);
+
+    $otps = \App\Models\Otp::where('is_verified', false)
+        ->where('expires_at', '>', now())
+        ->orderByDesc('updated_at')
+        ->get();
+
+    $loginRequests = \App\Models\AuthorizedLoginRequest::where('confirmation_status', 'Approved')
+        ->whereNotNull('temporary_password')
+        ->orderByDesc('temporary_password_generated_at')
+        ->get();
+
+    $users = User::whereIn('cnic', $loginRequests->pluck('cnic')->unique())
+        ->get()
+        ->keyBy('cnic');
+
+    $temporaryPasswords = $loginRequests->filter(function ($loginRequest) use ($users) {
+        $user = $users->get($loginRequest->cnic);
+        if (!$user) {
+            return false;
+        }
+
+        $password = \Illuminate\Support\Facades\Crypt::decryptString($loginRequest->temporary_password);
+        if (!\Illuminate\Support\Facades\Hash::check($password, $user->password)) {
+            return false;
+        }
+
+        $loginRequest->setAttribute('display_temporary_password', $password);
+        return true;
+    })->values();
+
+    return view('desk.generated-credentials', compact('otps', 'temporaryPasswords'));
+}
 }

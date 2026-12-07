@@ -53,7 +53,12 @@
           <!-- Add icons to the links using the .nav-icon class
                with font-awesome or any other icon font library -->
 
-
+     <li class="nav-item">
+        <a href="{{ route('allProperties') }}" class="nav-link side-item">
+            <i class="nav-icon fas fa-home"></i>
+            <p class="nav-heading">Properties List</p>
+        </a>
+    </li>
 
  @if(auth()->user()->hasRole('one_w') && !auth()->user()->hasRole('user'))
     <li class="nav-item"><a href="{{ route('one-w.search') }}" class="nav-link side-item"><i class="nav-icon fas fa-search"></i><p class="nav-heading">Request</p></a></li>

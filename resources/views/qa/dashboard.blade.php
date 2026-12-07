@@ -237,6 +237,11 @@
         .dash-table tbody tr:hover td { background: #F8FAFC; }
 
         .sector-row { cursor: pointer; }
+        .prop-link { color: #0f2d59; text-decoration: none; }
+        .prop-link:hover { text-decoration: underline; }
+        .count-btn { color: inherit; text-decoration: none; cursor: pointer; }
+        .count-btn:hover { color: inherit; text-decoration: underline; }
+        .sector-row .row-arrow { padding: .25rem .6rem; cursor: pointer; }
         .sector-row td { font-weight: 600; }
         .sector-row.is-empty td, .block-row.is-empty td { color: #999; font-weight: 400; }
         .block-row td { background: #FAFBFC; }
@@ -708,10 +713,18 @@
         'categoryData'    => $categoryData,
         'sectors'         => $sectorSummary,
         'blocks'          => $sectorBlockData,
+        // lets the table find a block ID from sector ID + block name
+        'blockIds'        => collect($sectorBlockWiseDetails)
+            ->whereNotNull('block_id')
+            ->mapWithKeys(fn ($b) => [
+                $b->sector_id . '|' . mb_strtolower(trim($b->block_name)) => $b->block_id,
+            ]),
         'allotment'       => $allotmentTypeDistribution,
         'ownership'       => $ownershipTypeDistribution,
         'routes'          => [
             'reviewStats' => route('data.review.stats'),
+            // 0 / 0 is replaced with the clicked sector and block
+            'properties'  => route('sectors.properties', ['sector' => 0, 'block' => 0]),
             'entries'     => route('entry.creation.details'),
         ],
     ];
@@ -805,6 +818,7 @@
 
         // Expand / collapse block rows (works for request tables and sector detail)
         document.addEventListener('click', e => {
+            if (e.target.closest('.prop-link, .count-btn')) return; // link opens the page, don't toggle
             const row = e.target.closest('[data-toggle-blocks]');
             if (!row) return;
             row.classList.toggle('open');
@@ -1004,24 +1018,47 @@
         const sectorInfo  = $('#sectorInfo');
         const sectorSearch = $('#sectorSearch');
 
-        const countCells = o => `
-            <td>${n(o.total_properties)}</td><td>${n(o.plot_count)}</td>
+        const countCells = (o, total = n(o.total_properties)) => `
+            <td>${total}</td><td>${n(o.plot_count)}</td>
             <td>${n(o.house_count)}</td><td>${n(o.commercial_count)}</td>`;
         const hasCounts = o => n(o.total_properties) || n(o.plot_count) || n(o.house_count) || n(o.commercial_count);
+
+        // Properties page URL (block 0 = all blocks of the sector)
+        const propertiesUrl = (sectorId, blockId = 0) => D.routes.properties.replace(
+            /sectors\/0\/blocks\/0\//,
+            `sectors/${encodeURIComponent(sectorId)}/blocks/${encodeURIComponent(blockId)}/`
+        ) + '?all=1';
+
+        const propertiesLink = (label, sectorId, blockId = 0) =>
+            `<a href="${esc(propertiesUrl(sectorId, blockId))}" class="prop-link" title="View properties">${label}</a>`;
+
+        const findBlockId = (sectorId, b) =>
+            b.block_id || (D.blockIds || {})[`${sectorId}|${String(b.block ?? '').trim().toLowerCase()}`];
+
+        // Properties count as a button (plain number when it is 0)
+        const countButton = (count, sectorId, blockId = 0) => n(count)
+            ? `<a href="${esc(propertiesUrl(sectorId, blockId))}" class="count-btn" title="View properties">${n(count)}</a>`
+            : n(count);
 
         function sectorRows(s) {
             const blocks = s.block_data || [];
             const key = `sw-${s.id}`;
             let html = `
                 <tr class="sector-row${hasCounts(s) ? '' : ' is-empty'}"${blocks.length ? ` data-toggle-blocks="${key}"` : ''}>
-                    <td class="text-start">${esc(s.name, '')}${blocks.length ? '<i class="bi bi-chevron-right row-arrow"></i>' : ''}</td>
-                    ${countCells(s)}
+                    <td class="text-start">${propertiesLink(esc(s.name, ''), s.id)}${blocks.length ? '<i class="bi bi-chevron-right row-arrow"></i>' : ''}</td>
+                    ${countCells(s, countButton(s.total_properties, s.id))}
                 </tr>`;
-            html += blocks.map(b => `
+            html += blocks.map(b => {
+                const blockId = findBlockId(s.id, b);
+                const name = esc(b.block, 'Unknown');
+                const total = blockId ? countButton(b.total_properties, s.id, blockId) : n(b.total_properties);
+
+                return `
                 <tr class="block-row d-none${hasCounts(b) ? '' : ' is-empty'}" data-parent="${key}">
-                    <td class="text-start"><i class="bi bi-dot"></i>${esc(b.block, 'Unknown')}</td>
-                    ${countCells(b)}
-                </tr>`).join('');
+                    <td class="text-start"><i class="bi bi-dot"></i>${blockId ? propertiesLink(name, s.id, blockId) : name}</td>
+                    ${countCells(b, total)}
+                </tr>`;
+            }).join('');
             return html;
         }
 

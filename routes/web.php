@@ -65,9 +65,11 @@ Route::middleware('auth')->group(function () {
 Route::get('/add-sector', [PropertyController::class, 'addSector'])->name('addSector');
 Route::post('/store-sector', [PropertyController::class, 'storeSector'])->name('storeSector');
     Route::get('/form-list', [PropertyController::class, 'formList'])->name('formList');
-
-       Route::get('/form-list', [PropertyController::class, 'formList'])->name('formList');
-       Route::get('/entries-list', [PropertyController::class, 'entriesList'])->name('entriesList');
+    Route::get('/form-list', [PropertyController::class, 'formList'])->name('formList');
+    Route::get('/entries-list', [PropertyController::class, 'entriesList'])->name('entriesList');
+    Route::get('/all-properties-detail',[PropertyController::class, 'AllProperties'])->name('allProperties');
+    Route::get('/properties/sectors/{sector}/blocks/{block}/properties', [PropertyController::class, 'propertiesFiltered'])
+    ->name('sectors.properties');
 // Add Block routes
 Route::get('/add-block', [PropertyController::class, 'addblock'])->name('addBlock');
 Route::post('/store-block', [PropertyController::class, 'storeBlock'])->name('storeBlock');
@@ -381,4 +383,4 @@ Route::middleware('auth')->get('/my-service-orders',[\App\Http\Controllers\OneWi
 
 Route::middleware('auth')->post('/town-planning-report/{submission}',[\App\Http\Controllers\TownPlanningReportController::class,'save'])->name('one-w.town.save');
 
-Route::middleware('auth')->get('/frontdesk-registration-codes',[\App\Http\Controllers\RegistrationCodesController::class,'index'])->name('fd.registrationCodes');
+Route::middleware('auth')->get('/frontdesk-registration-codes',[\App\Http\Controllers\RegistrationCodesController::class,'generatedCredentials'])->name('fd.registrationCodes');

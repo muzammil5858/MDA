@@ -1053,4 +1053,118 @@ private function renameAttachmentFolder(Property $property): void
 
     return trim((string) $old) !== trim((string) $new);
 }
+
+public function AllProperties()
+{
+    $rows = DB::table('sectors')
+        ->leftJoin('blocks', 'sectors.id', '=', 'blocks.sector_id')
+        ->leftJoin('properties', 'blocks.id', '=', 'properties.block_id')
+        ->leftJoin('attchements', 'properties.id', '=', 'attchements.property_id')
+        ->select(
+            'sectors.id as sector_id',
+            'sectors.name as sector_name',
+            'blocks.id as block_id',
+            'blocks.name as block_name',
+            // count each property once, even if it has many files
+            DB::raw('COUNT(DISTINCT attchements.property_id) as total_properties')
+        )
+        ->groupBy('sectors.id', 'sectors.name', 'blocks.id', 'blocks.name')
+        ->get();
+
+    $sectors = $rows->groupBy('sector_id')->map(function ($items) {
+        $first = $items->first();
+
+        return (object) [
+            'id'     => $first->sector_id,
+            'name'   => $first->sector_name,
+            'total'  => $items->sum('total_properties'),
+            'blocks' => $items->whereNotNull('block_id')->values(),
+        ];
+    })->values();
+
+    return view('property.all_properties_details', compact('sectors'));
+}
+
+public function propertiesFiltered(Request $request, $sector = null, $block = null)
+{
+    // Use the search bar selections when the URL value is 0
+    $sector = $sector ?: $request->query('sector');
+    $block  = $block ?: $request->query('block');
+
+    $query = Property::with([
+        'sector',
+        'block',
+        'subBlock',
+    ]);
+
+    // Only attached-file properties, unless opened from the dashboard
+if (!$request->boolean('all')) {
+    $query->whereExists(function ($q) {
+        $q->select(DB::raw(1))
+            ->from('attchements')
+            ->whereColumn('attchements.property_id', 'properties.id');
+    });
+}
+
+    // Sector
+    if (!empty($sector)) {
+        $query->where('sector_id', $sector);
+    }
+
+    // Block
+    if (!empty($block)) {
+        $query->where('block_id', $block);
+    }
+
+    // Sub Block
+    if ($request->filled('sub_block_id')) {
+        $query->where('sub_block_id', $request->sub_block_id);
+    }
+
+    // Plot No
+    if ($request->filled('plot_no')) {
+        $query->where(
+            'plot_no', // change to your actual column name
+            trim($request->query('plot_no'))
+        );
+    }
+
+    // Get Properties
+    $data = $query->get();
+
+    // Dropdown Data
+    $sectors = Sector::orderBy('name')->get();
+    $blocks = Block::orderBy('name')->get();
+    $subBlocks = SubBlock::orderBy('name')->get();
+
+    // Selected Rows
+    $sectorRow = null;
+    $blockRow = null;
+    $subBlockRow = null;
+
+    if (!empty($sector)) {
+        $sectorRow = Sector::find($sector);
+    }
+
+    if (!empty($block)) {
+        $blockRow = Block::find($block);
+    }
+
+    if ($request->filled('sub_block_id')) {
+        $subBlockRow = SubBlock::find($request->sub_block_id);
+    }
+
+    return view(
+        'property.properties',
+        compact(
+            'data',
+            'sectors',
+            'blocks',
+            'subBlocks',
+            'sectorRow',
+            'blockRow',
+            'subBlockRow'
+        )
+    );
+}
 }
