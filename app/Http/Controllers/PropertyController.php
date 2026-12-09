@@ -940,6 +940,32 @@ private function storeAttachmentFiles(
         return view('property.add_sector', compact('sectors', 'blocks'));
     }
 
+    public function updateSector(Request $request)
+    {
+        $request->merge(['rename_sector_name' => trim((string) $request->input('rename_sector_name'))]);
+        $data = $request->validateWithBag('renameSector', [
+            'rename_sector_id' => 'required|integer|exists:sectors,id',
+            'rename_sector_name' => ['required', 'string', 'max:255',
+                \Illuminate\Validation\Rule::unique('sectors', 'name')->ignore((int) $request->input('rename_sector_id'))],
+        ]);
+        Sector::findOrFail($data['rename_sector_id'])->update(['name' => $data['rename_sector_name']]);
+        return redirect()->route('addSector')->with('success', 'Sector name updated successfully.');
+    }
+
+    public function updateBlock(Request $request)
+    {
+        $request->merge(['rename_block_name' => trim((string) $request->input('rename_block_name'))]);
+        $data = $request->validateWithBag('renameBlock', [
+            'rename_block_sector_id' => 'required|integer|exists:sectors,id',
+            'rename_block_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('blocks', 'id')
+                ->where('sector_id', $request->input('rename_block_sector_id'))],
+            'rename_block_name' => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('blocks', 'name')
+                ->where('sector_id', $request->input('rename_block_sector_id'))->ignore((int) $request->input('rename_block_id'))],
+        ]);
+        Block::findOrFail($data['rename_block_id'])->update(['name' => $data['rename_block_name']]);
+        return redirect()->route('addBlock')->with('success', 'Block name updated successfully.');
+    }
+
     public function storeSector(Request $request)
     {
         $request->validate([
@@ -1148,6 +1174,9 @@ if (!$request->boolean('all')) {
 
     if (!empty($block)) {
         $blockRow = Block::find($block);
+        if (!$sectorRow && $blockRow) {
+            $sectorRow = $blockRow->sector;
+        }
     }
 
     if ($request->filled('sub_block_id')) {

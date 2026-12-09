@@ -64,6 +64,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/submit-form', [PropertyController::class, 'store'])->name('formSubmission');
 Route::get('/add-sector', [PropertyController::class, 'addSector'])->name('addSector');
 Route::post('/store-sector', [PropertyController::class, 'storeSector'])->name('storeSector');
+Route::patch('/update-sector', [PropertyController::class, 'updateSector'])->name('updateSector');
     Route::get('/form-list', [PropertyController::class, 'formList'])->name('formList');
     Route::get('/form-list', [PropertyController::class, 'formList'])->name('formList');
     Route::get('/entries-list', [PropertyController::class, 'entriesList'])->name('entriesList');
@@ -73,6 +74,7 @@ Route::post('/store-sector', [PropertyController::class, 'storeSector'])->name('
 // Add Block routes
 Route::get('/add-block', [PropertyController::class, 'addblock'])->name('addBlock');
 Route::post('/store-block', [PropertyController::class, 'storeBlock'])->name('storeBlock');
+Route::patch('/update-block', [PropertyController::class, 'updateBlock'])->name('updateBlock');
 Route::get('/get-blocks/{sectorId}', [PropertyController::class, 'getBlocksBySector'])->name('getBlocks');
 Route::get('/get-sub-blocks/{blockId}', [PropertyController::class, 'getSubBlocks'])->name('getSubBlocks');
     Route::get('/form-detail/{id}', [PropertyController::class, 'formDetail'])->name('formDetail');
@@ -100,6 +102,7 @@ Route::get('/file-viewer', [FileViewerController::class, 'show'])
 
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [QAController::class, 'dashboard'])->name('dashboard');
+    Route::get('/sector-directory', [QAController::class, 'sectorDirectory'])->name('sectors.directory');
     Route::get('/data-review-stats', [QAController::class, 'getDataReviewStats'])
     ->name('data.review.stats');
     Route::get('/data-review-details', [QAController::class, 'getDataReviewDetails'])

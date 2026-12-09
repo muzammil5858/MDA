@@ -827,6 +827,45 @@ class QAController extends Controller
     }
 
     // In QAController.php - Add this method for paginated sector-wise detail
+    public function sectorDirectory(Request $request)
+    {
+        $validated = $request->validate(['sector' => 'nullable|integer|min:1']);
+        $allowedSectorIds = $this->getUserSectorIds();
+        $sectors = \App\Models\Sector::query()
+            ->when($allowedSectorIds, fn ($q) => $q->whereIn('id', $allowedSectorIds))
+            ->with([
+                'blocks' => fn ($q) => $q->withCount('properties')
+                    ->with(['subBlocks' => fn ($sq) => $sq->orderBy('name')])
+                    ->orderBy('name'),
+            ])
+            ->orderBy('name')->get();
+        $selectedSector = isset($validated['sector']) ? $sectors->firstWhere('id', (int) $validated['sector']) : null;
+        abort_if(isset($validated['sector']) && !$selectedSector, 404);
+        $category = function ($sector) {
+            $name = strtoupper(trim($sector->name));
+            if (preg_match('/^D[\s\/-]*\d/', $name)) return 'D Sectors';
+            if (preg_match('/^[FG][\s\/-]*\d/', $name)) return 'F & G Sectors';
+            if (str_contains($name, 'HAMLET')) return 'Hamlets';
+            if (str_contains($name, 'SCHEME') || str_contains($name, 'HOUSING')) return 'Housing schemes';
+            if (str_contains($name, 'TOWN') || str_contains($name, 'KASHMIR') || str_contains($name, 'KANBAL')) return 'Towns';
+            return 'Other sectors';
+        };
+        $grouped = $sectors->groupBy($category);
+        $groups = collect(['D Sectors', 'F & G Sectors', 'Towns', 'Hamlets', 'Housing schemes', 'Other sectors'])
+            ->filter(fn ($label) => $grouped->has($label))
+            ->mapWithKeys(fn ($label) => [$label => $grouped->get($label)]);
+        $sectorTree = $sectors->map(fn ($s) => [
+            'id' => $s->id,
+            'name' => $s->name,
+            'blocks' => $s->blocks->map(fn ($b) => [
+                'id' => $b->id,
+                'name' => $b->name,
+                'sub_blocks' => $b->subBlocks->map(fn ($sb) => ['id' => $sb->id, 'name' => $sb->name])->values(),
+            ])->values(),
+        ])->values();
+        return view('qa.sector-directory', compact('sectors', 'groups', 'selectedSector', 'sectorTree'));
+    }
+
     public function getSectorWiseDetails(Request $request)
     {
         $perPage = $request->get('per_page', 10);

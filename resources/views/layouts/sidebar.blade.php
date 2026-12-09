@@ -54,9 +54,9 @@
                with font-awesome or any other icon font library -->
 
      <li class="nav-item">
-        <a href="{{ route('allProperties') }}" class="nav-link side-item">
+        <a href="{{ route('sectors.directory') }}" class="nav-link side-item">
             <i class="nav-icon fas fa-home"></i>
-            <p class="nav-heading">Properties List</p>
+            <p class="nav-heading">Sector Directory</p>
         </a>
     </li>
 

@@ -4,7 +4,7 @@
 
         <div class="row">
 
-            <div class="col-md-8 offset-md-2">
+            <div class="col-lg-6">
 
                 {{-- Success Message --}}
                 @if(session('success'))
@@ -169,13 +169,15 @@
 
             </div>
 
+            @include('property.rename-location', ['locationMode' => 'block'])
+
         </div>
 
     </div>
 
     @push('styles')
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.1.0-rc.0/css/select2.min.css">
+
 
     <style>
         /* Keep the dropdown itself compact and scrollable instead of showing every option */
@@ -203,7 +205,7 @@
 
     @push('scripts')
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.1.0-rc.0/js/select2.min.js"></script>
+
 
     <script>
 

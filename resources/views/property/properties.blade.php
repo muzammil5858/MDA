@@ -122,7 +122,7 @@
                                 </div>
 
 
-                                <a href="{{ route('allProperties') }}"
+                                <a href="{{ $sectorRow ? route('sectors.directory', ['sector' => $sectorRow->id]) : route('allProperties') }}"
                                    class="btn btn-secondary btn-sm">
 
                                     <i class="fa fa-arrow-left"></i>
@@ -191,109 +191,6 @@
                                 </div>
 
                             @endif
-
-
-                            {{-- =================================================
-                                FILTER FORM
-                                ONLY SECTOR / BLOCK / SUB BLOCK
-                            ================================================== --}}
-
-                            <form method="GET"
-                                  id="propertyFilterForm"
-                                  class="mb-4"
-                                  action="{{ route('sectors.properties', [
-                                      'sector' => $sectorRow ? $sectorRow->id : 0,
-                                      'block' => $blockRow ? $blockRow->id : 0,
-                                  ]) }}">
-
-
-                                <div class="row">
-
-
-                                    {{-- =================================================
-                                        SECTOR
-                                    ================================================== --}}
-
-                                    <div class="col-md-3 mb-3">
-
-                                        <label for="sector_id">
-                                            Sector
-                                        </label>
-
-                                        <select name="sector_id"
-                                                id="sector_id"
-                                                class="form-control form-control-sm">
-
-                                        </select>
-
-                                    </div>
-
-
-                                    {{-- =================================================
-                                        BLOCK
-                                    ================================================== --}}
-
-                                    <div class="col-md-3 mb-3">
-
-                                        <label for="block_id">
-                                            Block
-                                        </label>
-
-                                        <select name="block_id"
-                                                id="block_id"
-                                                class="form-control form-control-sm">
-
-                                        </select>
-
-                                    </div>
-
-
-                                    {{-- =================================================
-                                        SUB BLOCK
-                                    ================================================== --}}
-
-                                    <div class="col-md-3 mb-3">
-
-                                        <label for="sub_block_id">
-                                            Sub Block
-                                        </label>
-
-                                        <select name="sub_block_id"
-                                                id="sub_block_id"
-                                                class="form-control form-control-sm">
-
-                                        </select>
-
-                                    </div>
-
-
-                                    {{-- =================================================
-                                        BUTTONS
-                                    ================================================== --}}
-
-                                    <div class="col-md-3 mb-3 d-flex align-items-end">
-
-                                        <button type="submit"
-                                                class="btn btn-primary btn-sm mr-2">
-
-                                            <i class="fa fa-search"></i>
-                                            Filter
-
-                                        </button>
-
-
-                                        <a href="{{ route('allProperties') }}"
-                                           class="btn btn-outline-secondary btn-sm">
-
-                                            Reset
-
-                                        </a>
-
-                                    </div>
-
-                                </div>
-
-                            </form>
 
 
                             {{-- =================================================
@@ -669,7 +566,7 @@
             |--------------------------------------------------------------------------
             */
 
-            $("#example1").DataTable({
+            const table = $("#example1").DataTable({
 
                 responsive: true,
 
@@ -762,6 +659,16 @@
 
             });
 
+            function renumberRows() {
+                let i = 1;
+                table.cells(null, 0, { search: 'applied', order: 'applied' }).every(function () {
+                    this.data(i++);
+                });
+            }
+
+            table.on('order.dt search.dt', renumberRows);
+            renumberRows();
+
 
             /*
             |--------------------------------------------------------------------------
@@ -827,6 +734,8 @@
                 document.getElementById(
                     'propertyFilterForm'
                 );
+
+            if (!selSector || !selBlock || !selSubBlock || !form) return;
 
 
             /*

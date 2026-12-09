@@ -1332,7 +1332,7 @@
             allotmentRow.classList.add('d-none');
 
             if (tab === 'properties') {
-                setCard(1, 'Properties', `<span>Total: ${n(D.totalProperties)}</span>${chip('sector-detail', 'Sector Wise Detail')}`);
+                setCard(1, 'Properties', `<span>Total: ${n(D.totalProperties)}</span>${chip('sector-detail', 'Sector Wise Detail')}<a href="{{ route('sectors.directory') }}" class="chip">Sectors &amp; Schemes</a>`);
                 setCard(2, '', chip('size', 'Size Wise Breakdown') + chip('allotment', 'Allotment'));
                 setCard(3, '', chip('entry', `Entry Correction: ${n(D.entryCount)}`) + chip('review', 'Data Review'));
                 setCard(4, 'Files Status',

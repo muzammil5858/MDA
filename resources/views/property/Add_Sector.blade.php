@@ -4,7 +4,7 @@
 
         <div class="row">
 
-            <div class="col-md-8 offset-md-2">
+            <div class="col-lg-6">
 
                 {{-- Success Message --}}
                 @if(session('success'))
@@ -75,6 +75,8 @@
                 </div>
 
             </div>
+
+            @include('property.rename-location', ['locationMode' => 'sector'])
 
         </div>
 
