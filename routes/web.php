@@ -124,6 +124,8 @@ Route::get('/sector-wise-details', [QAController::class, 'getSectorWiseDetails']
 
 Route::get('/entry-creation-details', [QAController::class, 'entryCreationDetails'])
     ->name('entry.creation.details');
+Route::get('/entry-user-stats', [QAController::class, 'entryUserStats'])
+    ->name('entry.user.stats');
 });
 
 Route::get('/excel-sheet', [QAController::class, 'excel'])->name('excel');
@@ -235,6 +237,7 @@ Route::middleware('auth')->group(function (){
 
 
 Route::get('/files-on-server', [QAController::class, 'serverFiles'])->name('files.server');
+Route::get('/files-server/chart', [QAController::class, 'serverFilesBySector'])->name('files.server.chart');
 Route::post('/files-on-server/sectors', [QAController::class, 'saveServerSectors'])->name('files.server.sectors');
 
 Route::get('/files-status/{type}', [QAController::class, 'filesStatus'])

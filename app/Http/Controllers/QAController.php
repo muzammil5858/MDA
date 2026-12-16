@@ -42,8 +42,20 @@ class QAController extends Controller
 
         $filesUploadedCount  = $this->applyFileFilter($filesBase(), 'uploaded')->count();
         $filesRemainingCount = $this->applyFileFilter($filesBase(), 'remaining')->count();
-        $serverFilesCount = $this->serverInventory()['files']->count();
+        $serverInventory = $this->serverInventory();
+        // Sirf PD / property_document folders ki files (serverInventory mein filter hai)
+        $serverFilesCount = $this->countDocuments($serverInventory['files']);
+        $serverToday = now('Asia/Karachi')->toDateString();
+        $serverYesterday = now('Asia/Karachi')->subDay()->toDateString();
+        $serverTodayCount = $this->countDocuments($serverInventory['files']
+            ->filter(fn ($f) => substr($f['modified'], 0, 10) === $serverToday));
+        $serverYesterdayCount = $this->countDocuments($serverInventory['files']
+            ->filter(fn ($f) => substr($f['modified'], 0, 10) === $serverYesterday));
         $savedServerSectors = DB::table('file_on_server')->where('user_id', auth()->id())->pluck('sector_id');
+        $serverPlotFoldersCount = $this->countPlotFolders(
+            $serverInventory['folders'],
+            $savedServerSectors->map(fn ($id) => (int) $id)->all()
+        );
         $entryCreationCount = \App\Models\PropertyFieldEntry::query()
             ->whereHas('property', function ($q) use ($allowedSectorIds) {
                 $q->when($allowedSectorIds, fn ($qq) => $qq->whereIn('sector_id', $allowedSectorIds))
@@ -443,6 +455,9 @@ class QAController extends Controller
             'totalProperties',
                 'filesUploadedCount',
                 'serverFilesCount',
+                    'serverPlotFoldersCount',
+                    'serverTodayCount',
+                    'serverYesterdayCount',
                 'savedServerSectors',
     'filesRemainingCount',
     'entryCreationCount',
@@ -523,6 +538,91 @@ class QAController extends Controller
         return response()->json([
             'total'  => $logs->count(),
             'groups' => $groups, // ['23-10-2026' => [rows...], '22-10-2026' => [rows...]]
+        ]);
+    }
+
+    public function entryUserStats(Request $request)
+    {
+        $v = $request->validate([
+            'start' => 'nullable|date_format:Y-m-d',
+            'end' => ['nullable', 'date_format:Y-m-d', ...($request->filled('start') ? ['after_or_equal:start'] : [])],
+            'today' => 'nullable|date_format:Y-m-d',
+        ]);
+        $allowed = $this->getUserSectorIds();
+        $today = $v['today'] ?? now('Asia/Karachi')->toDateString();
+        $yesterday = \Carbon\Carbon::parse($today)->subDay()->toDateString();
+        $start = $v['start'] ?? null;
+        $end = $v['end'] ?? null;
+
+        // Entry date comes from the attachment; the property identifies its team member.
+        $rows = DB::table('attchements')
+            ->join('properties', 'attchements.property_id', '=', 'properties.id')
+            ->leftJoin('users', 'properties.user_id', '=', 'users.id')
+            ->whereNotNull('attchements.entry_date')
+            ->whereNotNull('properties.user_id')
+            ->when($allowed, fn ($q) => $q->whereIn('properties.sector_id', $allowed))
+            ->selectRaw("properties.user_id, COALESCE(users.name, 'Unknown') as user_name, DATE(attchements.entry_date) as day, COUNT(attchements.id) as entries")
+            ->groupByRaw('properties.user_id, users.name, DATE(attchements.entry_date)')
+            ->get();
+
+        $inRange = $rows->filter(fn ($r) => (!$start || $r->day >= $start) && (!$end || ($r->day && $r->day <= $end)));
+
+        $users = $inRange->groupBy('user_id')->map(function ($group) use ($rows, $today, $yesterday) {
+            $first = $group->first();
+            $mine = $rows->where('user_id', $first->user_id);
+
+            return [
+                'user_id' => $first->user_id,
+                'user_name' => $first->user_name,
+                'entries' => (int) $group->sum('entries'),
+                'today' => (int) $mine->where('day', $today)->sum('entries'),
+                'yesterday' => (int) $mine->where('day', $yesterday)->sum('entries'),
+                'dates' => $group->whereNotNull('day')->sortByDesc('day')
+                    ->map(fn ($r) => ['date' => $r->day, 'entries' => (int) $r->entries])->values(),
+            ];
+        })->sortByDesc('entries')->values();
+
+        $dates = $inRange->whereNotNull('day')->groupBy('day')->map(fn ($g, $day) => [
+            'date' => $day,
+            'entries' => (int) $g->sum('entries'),
+            'users' => $g->map(fn ($r) => "{$r->user_name}: {$r->entries}")->implode(', '),
+        ])->sortByDesc('date')->values();
+
+        // Sector -> Block wise entries (same date filter)
+        $sectorRows = DB::table('attchements')
+            ->join('properties', 'attchements.property_id', '=', 'properties.id')
+            ->leftJoin('sectors', 'properties.sector_id', '=', 'sectors.id')
+            ->leftJoin('blocks', 'properties.block_id', '=', 'blocks.id')
+            ->whereNotNull('attchements.entry_date')
+            ->whereNotNull('properties.user_id')
+            ->when($allowed, fn ($q) => $q->whereIn('properties.sector_id', $allowed))
+            ->when($start, fn ($q) => $q->whereDate('attchements.entry_date', '>=', $start))
+            ->when($end, fn ($q) => $q->whereDate('attchements.entry_date', '<=', $end))
+            ->selectRaw("properties.sector_id, COALESCE(sectors.name, 'Unknown') as sector_name,
+                         properties.block_id, COALESCE(blocks.name, 'Unknown') as block_name,
+                         COUNT(attchements.id) as entries")
+            ->groupBy('properties.sector_id', 'sectors.name', 'properties.block_id', 'blocks.name')
+            ->get();
+
+        $sectorsOut = $sectorRows->groupBy('sector_id')->map(fn ($g) => [
+            'sector_id'   => $g->first()->sector_id,
+            'sector_name' => $g->first()->sector_name,
+            'entries'     => (int) $g->sum('entries'),
+            'blocks'      => $g->sortByDesc('entries')->map(fn ($r) => [
+                'block_id'   => $r->block_id,
+                'block_name' => $r->block_name,
+                'entries'    => (int) $r->entries,
+            ])->values(),
+        ])->sortByDesc('entries')->values();
+
+        return response()->json([
+            'total' => (int) $inRange->sum('entries'),
+            'all_total' => (int) $rows->sum('entries'),
+            'today_total' => (int) $rows->where('day', $today)->sum('entries'),
+            'yesterday_total' => (int) $rows->where('day', $yesterday)->sum('entries'),
+            'data' => $users,
+            'sectors' => $sectorsOut,
+            'dates' => $dates,
         ]);
     }
 
@@ -868,125 +968,50 @@ class QAController extends Controller
 
     public function getSectorWiseDetails(Request $request)
     {
-        $perPage = $request->get('per_page', 10);
-        $page = $request->get('page', 1);
+        $perPage = max(1, (int) $request->get('per_page', 10));
+        $page = max(1, (int) $request->get('page', 1));
         $search = $request->get('search', '');
-        $allowedSectorIds = $this->getUserSectorIds();
+        $allowed = $this->getUserSectorIds();
 
-        // Get sectors with pagination - EXCLUDE unknown sectors
-        $sectorsQuery = DB::table('sectors')
-            ->where('name', 'NOT LIKE', '%unknown%')
-            ->where('name', 'NOT LIKE', '%Unknown%')
-            ->where('name', 'NOT LIKE', '%UNKNOWN%')
-                    ->when($allowedSectorIds, fn($q) => $q->whereIn('id', $allowedSectorIds))
-            ->orderBy('name')
-            ->when($search, function ($query, $search) {
-                return $query->where('name', 'LIKE', "%{$search}%");
-            });
+        $sums = 'COUNT(properties.id) as total_properties,
+            SUM(CASE WHEN properties.category = "Plot" THEN 1 ELSE 0 END) as plot_count,
+            SUM(CASE WHEN properties.category = "House" THEN 1 ELSE 0 END) as house_count,
+            SUM(CASE WHEN properties.category = "Commercial" THEN 1 ELSE 0 END) as commercial_count';
 
-        $totalSectors = $sectorsQuery->count();
-        $sectors = $sectorsQuery->skip(($page - 1) * $perPage)
-            ->take($perPage)
-            ->get();
+        $query = DB::table('sectors')
+            ->where('sectors.name', 'NOT LIKE', '%unknown%')
+            ->when($allowed, fn ($q) => $q->whereIn('sectors.id', $allowed))
+            ->when($search, fn ($q) => $q->where('sectors.name', 'LIKE', "%{$search}%"));
 
-        $sectorIds = $sectors->pluck('id')->toArray();
+        $total = (clone $query)->count();
 
-        if (empty($sectorIds)) {
-            return response()->json([
-                'data' => [],
-                'total' => 0,
-                'per_page' => $perPage,
-                'current_page' => $page,
-                'last_page' => 1,
-            ]);
-        }
+        // Sab se zyada properties wala sector top par
+        $sectors = $query->leftJoin('properties', 'sectors.id', '=', 'properties.sector_id')
+            ->selectRaw("sectors.id, sectors.name, $sums")
+            ->groupBy('sectors.id', 'sectors.name')
+            ->orderByDesc('total_properties')->orderBy('sectors.name')
+            ->forPage($page, $perPage)->get();
 
-        // Get properties count by sector
-        $propertyCounts = DB::table('properties')
-            ->select('sector_id', DB::raw('COUNT(*) as total'))
-            ->whereIn('sector_id', $sectorIds)
-            ->groupBy('sector_id')
-            ->pluck('total', 'sector_id');
-
-        // Get category breakdown by sector
-        $categoryData = DB::table('properties')
-            ->select('sector_id', 'category', DB::raw('COUNT(*) as count'))
-            ->whereIn('sector_id', $sectorIds)
-            ->groupBy('sector_id', 'category')
-            ->get()
-            ->groupBy('sector_id');
-
-        // Get block wise details for each sector
-        $blockData = DB::table('blocks')
+        $blocks = DB::table('blocks')
             ->join('properties', 'blocks.id', '=', 'properties.block_id')
-            ->select(
-                'blocks.sector_id',
-                'blocks.name as block_name',
-                DB::raw('COUNT(properties.id) as total_properties'),
-                DB::raw('SUM(CASE WHEN properties.category = "Plot" THEN 1 ELSE 0 END) as plot_count'),
-                DB::raw('SUM(CASE WHEN properties.category = "House" THEN 1 ELSE 0 END) as house_count'),
-                DB::raw('SUM(CASE WHEN properties.category = "Commercial" THEN 1 ELSE 0 END) as commercial_count')
-            )
-            ->whereIn('blocks.sector_id', $sectorIds)
+            ->whereIn('blocks.sector_id', $sectors->pluck('id'))
+            ->selectRaw("blocks.sector_id, blocks.name as block, $sums")
             ->groupBy('blocks.sector_id', 'blocks.name')
-            ->get()
-            ->groupBy('sector_id');
+            ->orderByDesc('total_properties')
+            ->get()->groupBy('sector_id');
 
-        // Format the response
-        $sectorWiseDetails = [];
-        foreach ($sectors as $sector) {
-            $sectorId = $sector->id;
-            $sectorName = $sector->name;
+        $data = $sectors->map(function ($s) use ($blocks) {
+            $list = $blocks->get($s->id, collect())->values();
 
-            $totalProperties = $propertyCounts[$sectorId] ?? 0;
-
-            $plotCount = 0;
-            $houseCount = 0;
-            $commercialCount = 0;
-
-            if (isset($categoryData[$sectorId])) {
-                foreach ($categoryData[$sectorId] as $cat) {
-                    $category = ucfirst(strtolower($cat->category));
-                    if ($category === 'Plot') $plotCount = $cat->count;
-                    elseif ($category === 'House') $houseCount = $cat->count;
-                    elseif ($category === 'Commercial') $commercialCount = $cat->count;
-                }
-            }
-
-            $blocks = [];
-            $blockOrder = [];
-
-            if (isset($blockData[$sectorId])) {
-                foreach ($blockData[$sectorId] as $block) {
-                    $blocks[] = [
-                        'block' => $block->block_name,
-                        'total_properties' => $block->total_properties,
-                        'plot_count' => $block->plot_count,
-                        'house_count' => $block->house_count,
-                        'commercial_count' => $block->commercial_count,
-                    ];
-                    $blockOrder[] = $block->block_name;
-                }
-            }
-
-            $sectorWiseDetails[] = [
-                'id' => $sectorId,
-                'name' => $sectorName,
-                'total_properties' => $totalProperties,
-                'plot_count' => $plotCount,
-                'house_count' => $houseCount,
-                'commercial_count' => $commercialCount,
-                'block_data' => $blocks,
-                'block_order' => $blockOrder,
-            ];
-        }
+            return (array) $s + ['block_data' => $list, 'block_order' => $list->pluck('block')];
+        });
 
         return response()->json([
-            'data' => $sectorWiseDetails,
-            'total' => $totalSectors,
+            'data' => $data,
+            'total' => $total,
             'per_page' => $perPage,
             'current_page' => $page,
-            'last_page' => ceil($totalSectors / $perPage),
+            'last_page' => max(1, (int) ceil($total / $perPage)),
         ]);
     }
 
@@ -1375,6 +1400,75 @@ class QAController extends Controller
         return redirect()->back();
     }
 
+    /**
+     * Plot folders = Sector / Block / Plot (teesra level), sirf selected sectors ke.
+     * public/ aur public/MDA/ dono mein same folder ho to aik hi baar count hota hai.
+     */
+    private function countPlotFolders($folders, array $sectorIds): int
+    {
+        return $folders
+            ->filter(fn ($folder) => in_array((int) $folder['sector_id'], $sectorIds, true))
+            ->map(function ($folder) {
+                $parts = explode('/', str_replace('\\', '/', $folder['path']));
+                if ($parts[0] === 'MDA') {
+                    array_shift($parts);
+                }
+
+                return count($parts) === 3
+                    ? strtolower($folder['sector_id'] . '/' . $parts[1] . '/' . $parts[2])
+                    : null;
+            })
+            ->filter()
+            ->unique()
+            ->count();
+    }
+
+    /**
+     * Sirf in naam ke folders (case-insensitive) ke andar rakhi files count hoti hain.
+     * Misal: Sector/Block/PLOT_20/PD/file.pdf  ya  .../property_document/file.pdf
+     */
+    private const SERVER_DOC_FOLDERS = ['pd', 'property_document'];
+
+    private function isDocumentFile(string $path): bool
+    {
+        $parts = explode('/', str_replace('\\', '/', $path));
+        array_pop($parts); // file ka naam hata do
+
+        foreach ($parts as $part) {
+            if (in_array(strtolower($part), self::SERVER_DOC_FOLDERS, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Aik plot (Sector/Block/Plot) ki PD / property_document mein chahe 1 file ho ya 50,
+     * wo aik hi "document" count hoga. public/ aur public/MDA/ ka same plot bhi aik hi hai.
+     */
+    private function documentKey(string $path): string
+    {
+        $parts = explode('/', str_replace('\\', '/', $path));
+        if (($parts[0] ?? '') === 'MDA') {
+            array_shift($parts);
+        }
+
+        // Sector/Block/Plot/PD/file.pdf  ->  sector/block/plot
+        if (count($parts) >= 5) {
+            return strtolower($parts[0] . '/' . $parts[1] . '/' . $parts[2]);
+        }
+
+        // Is se kam gehri hierarchy ho to file ka folder hi plot maan lo
+        return strtolower(dirname(implode('/', $parts)));
+    }
+
+    /** Sirf PD / property_document ki files ke unique plots (documents) ginta hai. */
+    private function countDocuments($files): int
+    {
+        return $files->where('is_doc', true)->pluck('doc_key')->unique()->count();
+    }
+
     private function serverInventory(): array
     {
         $allowedSectorIds = $this->getUserSectorIds();
@@ -1415,11 +1509,15 @@ class QAController extends Controller
                 'path' => $path,
                 'sector_id' => $sector?->id,
                 'sector' => $sector?->name ?? 'Unassigned',
-                'modified' => date('Y-m-d H:i:s', $entry->getMTime()),
+                'modified' => \Carbon\Carbon::createFromTimestamp($entry->getMTime(), 'Asia/Karachi')->format('Y-m-d H:i:s'),
             ];
             if ($entry->isDir()) {
                 $folders->push($record);
             } elseif ($entry->isFile()) {
+                // Sari files list mein dikhengi, lekin ginti sirf PD / property_document ki hogi
+                $record['is_doc'] = $this->isDocumentFile($path);
+                // Plot ki pehchan: PD / property_document mein jitni bhi files hon, plot aik hi ginna hai
+                $record['doc_key'] = $record['is_doc'] ? $this->documentKey($path) : null;
                 $files->push($record);
             }
         }
@@ -1466,7 +1564,11 @@ class QAController extends Controller
         $path = trim($validated['path'] ?? '', '/');
         abort_if(str_contains($path, '..') || str_contains($path, '\\'), 422);
         ['files' => $files, 'folders' => $folders, 'sectors' => $sectors] = $this->serverInventory();
-        $totalFiles = $files->count();
+        $totalFiles = $this->countDocuments($files);
+        $todayKey = now('Asia/Karachi')->toDateString();
+        $yesterdayKey = now('Asia/Karachi')->subDay()->toDateString();
+        $todayFiles = $this->countDocuments($files->filter(fn ($file) => substr($file['modified'], 0, 10) === $todayKey));
+        $yesterdayFiles = $this->countDocuments($files->filter(fn ($file) => substr($file['modified'], 0, 10) === $yesterdayKey));
         $selected = DB::table('file_on_server')->where('user_id', auth()->id())
             ->whereIn('sector_id', $sectors->pluck('id'))->pluck('sector_id')->map(fn ($id) => (int) $id)->all();
         $files = $files->filter(fn ($file) => in_array($file['sector_id'], $selected, true));
@@ -1475,7 +1577,7 @@ class QAController extends Controller
                 && (empty($validated['end']) || substr($file['modified'], 0, 10) <= $validated['end'])
                 && (empty($validated['sector']) || $file['sector_id'] === (int) $validated['sector']);
         });
-        $filteredFiles = $files->count();
+        $filteredFiles = $this->countDocuments($files);
         $entries = collect();
         $parent = null;
         $displayPath = 'Selected sectors';
@@ -1504,7 +1606,8 @@ class QAController extends Controller
                     'sector_id' => $sector->id,
                     'modified' => $sectorFiles->max('modified'),
                     'directory' => true,
-                    'files' => $sectorFiles->count(),
+                    'folders' => $sectorRoots->where('sector_id', $sector->id)->count(),
+                    'files' => $this->countDocuments($sectorFiles),
                     'url' => null,
                 ]);
             }
@@ -1538,7 +1641,7 @@ class QAController extends Controller
 
                 return false;
             });
-            $filteredFiles = $files->count();
+            $filteredFiles = $this->countDocuments($files);
 
             foreach ($folders as $folder) {
                 if (!in_array(dirname($folder['path']), $parents, true)
@@ -1546,16 +1649,20 @@ class QAController extends Controller
                     continue;
                 }
                 $prefix = $folder['path'] . '/';
-                $count = $files->filter(fn ($file) => str_starts_with($file['path'], $prefix))->count();
-                if ($hasFilters && $count === 0) {
+                $inFolder = $files->filter(fn ($file) => str_starts_with($file['path'], $prefix));
+                $count = $this->countDocuments($inFolder);
+                // Date filter ho to sirf wo folders dikhao jin mein us range ki koi file ho
+                if ($hasFilters && $inFolder->isEmpty()) {
                     continue;
                 }
-                $entries->push($folder + ['directory' => true, 'files' => $count, 'url' => null]);
+                $folderCount = $folders->filter(fn ($child) => dirname($child['path']) === $folder['path'])->count();
+                $entries->push($folder + ['directory' => true, 'folders' => $folderCount, 'files' => $count, 'url' => null]);
             }
             foreach ($files as $file) {
                 if (in_array(dirname($file['path']), $parents, true)) {
                     $entries->push($file + [
                         'directory' => false,
+                        'folders' => null,
                         'files' => null,
                         'url' => route('file.viewer', ['path' => $file['path']]),
                     ]);
@@ -1574,11 +1681,60 @@ class QAController extends Controller
             'display_path' => $displayPath,
             'parent' => $parent,
             'total_files' => $totalFiles,
+            'today_files' => $todayFiles,
+            'yesterday_files' => $yesterdayFiles,
+            'total_plots' => $this->countPlotFolders($folders, $selected),
             'filtered_files' => $filteredFiles,
             'selected_sectors' => $selected,
             'sectors' => $sectors,
         ]))->header('Cache-Control', 'no-store');
     }
+
+    /**
+     * "Files by sector" chart.
+     * Har sector ki PD / property_document files ka count, optional date range ke saath.
+     * Date file ki modification date par lagti hai (serverFiles() jaisa hi rule).
+     */
+    public function serverFilesBySector(Request $request)
+    {
+        $validated = $request->validate([
+            'start' => 'nullable|date_format:Y-m-d',
+            'end'   => ['nullable', 'date_format:Y-m-d', ...($request->filled('start') ? ['after_or_equal:start'] : [])],
+        ]);
+
+        ['files' => $files, 'sectors' => $sectors] = $this->serverInventory();
+
+        $inRange = $files->filter(function ($file) use ($validated) {
+            $day = substr($file['modified'], 0, 10);
+
+            return (empty($validated['start']) || $day >= $validated['start'])
+                && (empty($validated['end']) || $day <= $validated['end']);
+        });
+
+        $countsBySector = $inRange->whereNotNull('sector_id')->groupBy('sector_id')->map(fn ($rows) => $this->countDocuments($rows));
+
+        $rows = $sectors
+            ->map(fn ($sector) => [
+                'id'    => $sector->id,
+                'name'  => $sector->name,
+                'files' => (int) ($countsBySector[$sector->id] ?? 0),
+            ])
+            ->values();
+
+        // Files jo kisi sector se match nahi hoti (sirf unrestricted users ko nazar aati hain)
+        $unassigned = $this->countDocuments($inRange->whereNull('sector_id'));
+        if ($unassigned > 0) {
+            $rows->push(['id' => null, 'name' => 'Unassigned', 'files' => $unassigned]);
+        }
+
+        return response()->json([
+            'total'   => $this->countDocuments($inRange),
+            'sectors' => $rows->sortByDesc('files')->values(),
+            'start'   => $validated['start'] ?? null,
+            'end'     => $validated['end'] ?? null,
+        ])->header('Cache-Control', 'no-store');
+    }
+
 
     public function filesStatus(Request $request, $type)
     {
