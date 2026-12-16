@@ -1427,7 +1427,7 @@ class QAController extends Controller
      * Sirf in naam ke folders (case-insensitive) ke andar rakhi files count hoti hain.
      * Misal: Sector/Block/PLOT_20/PD/file.pdf  ya  .../property_document/file.pdf
      */
-    private const SERVER_DOC_FOLDERS = ['pd', 'property_document'];
+    private const SERVER_DOC_FOLDERS = ['pd', 'property_document', 'complete_property_file'];
 
     private function isDocumentFile(string $path): bool
     {
@@ -1463,7 +1463,7 @@ class QAController extends Controller
         return strtolower(dirname(implode('/', $parts)));
     }
 
-    /** Sirf PD / property_document ki files ke unique plots (documents) ginta hai. */
+    /** Sirf PD / property_document / complete_property_file ki files ke unique plots (documents) ginta hai. */
     private function countDocuments($files): int
     {
         return $files->where('is_doc', true)->pluck('doc_key')->unique()->count();
@@ -1486,7 +1486,25 @@ class QAController extends Controller
         $files = collect();
         $folders = collect();
         if ($root === false) {
-            return compact('sectors', 'files', 'folders');
+            $fileManagerSectors = $folders
+            ->filter(function ($folder) {
+                $parts = explode('/', $folder['path']);
+                return (count($parts) === 1 && $parts[0] !== 'MDA')
+                    || (count($parts) === 2 && $parts[0] === 'MDA');
+            })
+            ->unique(fn ($folder) => strtolower($folder['sector']))
+            ->sortBy('sector', SORT_NATURAL | SORT_FLAG_CASE)
+            ->map(fn ($folder) => (object) [
+                'id' => $folder['sector'],
+                'name' => $folder['sector'],
+            ])
+            ->values();
+
+        return [
+            'sectors' => $fileManagerSectors,
+            'files' => $files,
+            'folders' => $folders,
+        ];
         }
 
         $filter = new \RecursiveCallbackFilterIterator(
@@ -1508,7 +1526,7 @@ class QAController extends Controller
                 'name' => $entry->getFilename(),
                 'path' => $path,
                 'sector_id' => $sector?->id,
-                'sector' => $sector?->name ?? 'Unassigned',
+                'sector' => $sector?->name ?? ($sectorFolder !== '' ? $sectorFolder : 'Unassigned'),
                 'modified' => \Carbon\Carbon::createFromTimestamp($entry->getMTime(), 'Asia/Karachi')->format('Y-m-d H:i:s'),
             ];
             if ($entry->isDir()) {
@@ -1522,34 +1540,48 @@ class QAController extends Controller
             }
         }
 
-        return compact('sectors', 'files', 'folders');
+        $fileManagerSectors = $folders
+            ->filter(function ($folder) {
+                $parts = explode('/', $folder['path']);
+                return (count($parts) === 1 && $parts[0] !== 'MDA')
+                    || (count($parts) === 2 && $parts[0] === 'MDA');
+            })
+            ->unique(fn ($folder) => strtolower($folder['sector']))
+            ->sortBy('sector', SORT_NATURAL | SORT_FLAG_CASE)
+            ->map(fn ($folder) => (object) [
+                'id' => $folder['sector'],
+                'name' => $folder['sector'],
+            ])
+            ->values();
+
+        return [
+            'sectors' => $fileManagerSectors,
+            'files' => $files,
+            'folders' => $folders,
+        ];
     }
 
     public function saveServerSectors(Request $request)
     {
-        $allowedSectorIds = $this->getUserSectorIds();
-        $sectorRule = \Illuminate\Validation\Rule::exists('sectors', 'id');
-        if ($allowedSectorIds) {
-            $sectorRule->where(fn ($query) => $query->whereIn('id', $allowedSectorIds));
-        }
         $validated = $request->validate([
             'sectors' => 'present|array',
-            'sectors.*' => ['required', 'integer', 'distinct', $sectorRule],
+            'sectors.*' => ['required', 'string', 'max:255', 'distinct'],
         ]);
-        $selected = array_map('intval', $validated['sectors']);
+        $selected = array_values(array_map('strval', $validated['sectors']));
         $userId = auth()->id();
-        DB::transaction(function () use ($selected, $userId) {
-            User::whereKey($userId)->lockForUpdate()->firstOrFail();
-            DB::table('file_on_server')->where('user_id', $userId)->delete();
-            DB::table('file_on_server')->insert(array_map(fn ($sectorId) => [
-                'user_id' => $userId,
-                'sector_id' => $sectorId,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ], $selected));
-        });
+        file_put_contents(storage_path("app/server_folders_{$userId}.json"), json_encode($selected));
 
         return response()->json(['success' => true, 'selected_sectors' => $selected]);
+    }
+
+    private function getSavedServerFolders(int $userId): array
+    {
+        $path = storage_path("app/server_folders_{$userId}.json");
+        if (!is_file($path)) {
+            return [];
+        }
+        $decoded = json_decode((string) file_get_contents($path), true);
+        return is_array($decoded) ? array_values(array_map('strval', $decoded)) : [];
     }
 
     public function serverFiles(Request $request)
@@ -1558,7 +1590,7 @@ class QAController extends Controller
             'path' => 'nullable|string|max:2048',
             'start' => 'nullable|date_format:Y-m-d',
             'end' => ['nullable', 'date_format:Y-m-d', ...($request->filled('start') ? ['after_or_equal:start'] : [])],
-            'sector' => 'nullable|integer',
+            'sector' => 'nullable|string|max:255',
             'page' => 'nullable|integer|min:1',
         ]);
         $path = trim($validated['path'] ?? '', '/');
@@ -1569,13 +1601,15 @@ class QAController extends Controller
         $yesterdayKey = now('Asia/Karachi')->subDay()->toDateString();
         $todayFiles = $this->countDocuments($files->filter(fn ($file) => substr($file['modified'], 0, 10) === $todayKey));
         $yesterdayFiles = $this->countDocuments($files->filter(fn ($file) => substr($file['modified'], 0, 10) === $yesterdayKey));
-        $selected = DB::table('file_on_server')->where('user_id', auth()->id())
-            ->whereIn('sector_id', $sectors->pluck('id'))->pluck('sector_id')->map(fn ($id) => (int) $id)->all();
-        $files = $files->filter(fn ($file) => in_array($file['sector_id'], $selected, true));
+        $selected = array_values(array_intersect(
+            $this->getSavedServerFolders((int) auth()->id()),
+            $sectors->pluck('id')->all()
+        ));
+        $files = $files->filter(fn ($file) => in_array($file['sector'], $selected, true));
         $files = $files->filter(function ($file) use ($validated) {
             return (empty($validated['start']) || substr($file['modified'], 0, 10) >= $validated['start'])
                 && (empty($validated['end']) || substr($file['modified'], 0, 10) <= $validated['end'])
-                && (empty($validated['sector']) || $file['sector_id'] === (int) $validated['sector']);
+                && (empty($validated['sector']) || $file['sector'] === $validated['sector']);
         });
         $filteredFiles = $this->countDocuments($files);
         $entries = collect();
@@ -1587,15 +1621,15 @@ class QAController extends Controller
         // Present one root per sector, merging its folders under public/ and public/MDA/.
         $sectorRoots = $folders->filter(function ($folder) use ($selected) {
             $parts = explode('/', $folder['path']);
-            return in_array($folder['sector_id'], $selected, true)
+            return in_array($folder['sector'], $selected, true)
                 && (count($parts) === 1 || (count($parts) === 2 && $parts[0] === 'MDA'));
         });
         if ($path === '') {
             foreach ($sectors->whereIn('id', $selected) as $sector) {
-                if (!empty($validated['sector']) && $sector->id !== (int) $validated['sector']) {
+                if (!empty($validated['sector']) && $sector->id !== $validated['sector']) {
                     continue;
                 }
-                $sectorFiles = $files->where('sector_id', $sector->id);
+                $sectorFiles = $files->where('sector', $sector->name);
                 if ($hasFilters && $sectorFiles->isEmpty()) {
                     continue;
                 }
@@ -1606,7 +1640,7 @@ class QAController extends Controller
                     'sector_id' => $sector->id,
                     'modified' => $sectorFiles->max('modified'),
                     'directory' => true,
-                    'folders' => $sectorRoots->where('sector_id', $sector->id)->count(),
+                    'folders' => $sectorRoots->where('sector', $sector->name)->count(),
                     'files' => $this->countDocuments($sectorFiles),
                     'url' => null,
                 ]);
@@ -1614,21 +1648,21 @@ class QAController extends Controller
         } else {
             $virtualSector = str_starts_with($path, 'sector:');
             if ($virtualSector) {
-                $sectorId = (int) substr($path, 7);
-                abort_unless(in_array($sectorId, $selected, true), 404);
-                $parents = $sectorRoots->where('sector_id', $sectorId)->pluck('path')->all();
-                $displayPath = $sectors->firstWhere('id', $sectorId)->name;
+                $sectorKey = substr($path, 7);
+                abort_unless(in_array($sectorKey, $selected, true), 404);
+                $parents = $sectorRoots->where('sector', $sectorKey)->pluck('path')->all();
+                $displayPath = $sectorKey;
                 $parent = '';
             } else {
                 $folder = $folders->firstWhere('path', $path);
-                abort_unless($folder && in_array($folder['sector_id'], $selected, true), 404);
+                abort_unless($folder && in_array($folder['sector'], $selected, true), 404);
                 $parents = [$path];
                 $displayPath = $path;
                 $parentPath = dirname($path);
                 $parent = $sectorRoots->contains('path', $parentPath)
-                    ? 'sector:' . $folder['sector_id'] : $parentPath;
+                    ? 'sector:' . $folder['sector'] : $parentPath;
                 if ($sectorRoots->contains('path', $path)) {
-                    $parent = 'sector:' . $folder['sector_id'];
+                    $parent = 'sector:' . $folder['sector'];
                 }
             }
 
@@ -1645,7 +1679,7 @@ class QAController extends Controller
 
             foreach ($folders as $folder) {
                 if (!in_array(dirname($folder['path']), $parents, true)
-                    || !in_array($folder['sector_id'], $selected, true)) {
+                    || !in_array($folder['sector'], $selected, true)) {
                     continue;
                 }
                 $prefix = $folder['path'] . '/';
@@ -1704,28 +1738,27 @@ class QAController extends Controller
 
         ['files' => $files, 'sectors' => $sectors] = $this->serverInventory();
 
-        $inRange = $files->filter(function ($file) use ($validated) {
+        $selected = array_values(array_intersect(
+            $this->getSavedServerFolders((int) auth()->id()),
+            $sectors->pluck('id')->all()
+        ));
+
+        $inRange = $files->filter(function ($file) use ($validated, $selected) {
             $day = substr($file['modified'], 0, 10);
 
-            return (empty($validated['start']) || $day >= $validated['start'])
+            return in_array($file['sector'], $selected, true)
+                && (empty($validated['start']) || $day >= $validated['start'])
                 && (empty($validated['end']) || $day <= $validated['end']);
         });
 
-        $countsBySector = $inRange->whereNotNull('sector_id')->groupBy('sector_id')->map(fn ($rows) => $this->countDocuments($rows));
-
         $rows = $sectors
+            ->whereIn('id', $selected)
             ->map(fn ($sector) => [
                 'id'    => $sector->id,
                 'name'  => $sector->name,
-                'files' => (int) ($countsBySector[$sector->id] ?? 0),
+                'files' => $this->countDocuments($inRange->where('sector', $sector->name)),
             ])
             ->values();
-
-        // Files jo kisi sector se match nahi hoti (sirf unrestricted users ko nazar aati hain)
-        $unassigned = $this->countDocuments($inRange->whereNull('sector_id'));
-        if ($unassigned > 0) {
-            $rows->push(['id' => null, 'name' => 'Unassigned', 'files' => $unassigned]);
-        }
 
         return response()->json([
             'total'   => $this->countDocuments($inRange),

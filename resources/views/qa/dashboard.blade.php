@@ -9,6 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="{{ asset('plugins/select2/css/select2.min.css') }}">
 
     <style>
         /* =====================================================
@@ -532,6 +533,9 @@
         /* Dashboard shell uses the same sapphire palette as its cards. */
         .content-wrapper { background:#f4f6f9; }
         .main-header.navbar { background:#fff; border-bottom:1px solid #dce1ea; }
+        .select2-container--default .select2-selection--single { height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; display: flex; align-items: center; }
+        .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 34px; font-size: 13px; color: #0f172a; padding-left: 10px; }
+        .select2-container--default .select2-selection--single .select2-selection__arrow { height: 34px; }
     </style>
 
     <div class="dash">
@@ -557,7 +561,7 @@
                     <button type="button" data-overview-action="remaining"><strong>{{ number_format($filesRemainingCount) }}</strong><span>Files remaining</span></button>
                     <button type="button" data-overview-action="entries"><strong data-bind="entryTotal">—</strong><span>Total entries</span></button>
                 </div>
-                <div class="overview-meta"><div><span>Authority</span>Mirpur Development Authority</div><div><span>Location</span>Mirpur, AJK</div><div><span>Sectors</span>{{ count($sectorSummary) }}</div><div><span>Plot folders</span><b data-bind="serverPlots">{{ number_format($serverPlotFoldersCount) }}</b></div></div>
+                <div class="overview-meta"><div><span>Authority</span>Mirpur Development Authority</div><div><span>Location</span>Mirpur, AJK</div><div><span>Sectors</span>{{ count($sectorSummary) }}</div></div>
             </div>
         </section>
         <div class="overview-section" id="overviewWorkload" data-tab-only="overview"><h2>Records and progress</h2><p>Scanning activity, completed entries and data quality.</p></div>
@@ -571,7 +575,6 @@
                     <p class="panel__sub">Sector, block and plot folders</p>
                 </div>
                 <div class="headline-stats">
-                    <div><strong data-bind="serverPlots">{{ $serverPlotFoldersCount }}</strong><span>Plot folders</span></div>
                     <div><strong data-bind="filesTotal">{{ $serverFilesCount }}</strong><span>Files</span></div>
                     <div><strong data-bind="serverToday">{{ $serverTodayCount }}</strong><span>Today</span></div>
                     <button type="button" class="ui-btn ui-btn--sm" id="closeServerPanel">Close</button>
@@ -820,6 +823,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     @php
@@ -1185,6 +1189,9 @@
                     .filter(s => state.selected.includes(String(s.id)))
                     .map(s => `<option value="${esc(String(s.id))}">${esc(s.name)}</option>`).join('');
                 sectorSelect.value = current;
+                if (window.jQuery && jQuery.fn.select2) {
+                    jQuery(sectorSelect).trigger('change.select2');
+                }
 
                 setStat('filesTotal', res.total_files);
                 setStat('serverPlots', res.total_plots);
@@ -1240,7 +1247,12 @@
             $('#serverRoot').addEventListener('click', () => { state.path = ''; load(1); });
             $('#serverParent').addEventListener('click', () => { state.path = state.parent || ''; load(1); });
             $('#closeServerPanel').addEventListener('click', () => hidePanel(panels.server));
-            sectorSelect.addEventListener('change', () => { state.path = ''; load(1); });
+            if (window.jQuery && jQuery.fn.select2) {
+                jQuery(sectorSelect).select2({ placeholder: 'All sectors', width: '210px' });
+                jQuery(sectorSelect).on('change', () => { state.path = ''; load(1); });
+            } else {
+                sectorSelect.addEventListener('change', () => { state.path = ''; load(1); });
+            }
 
             /* Sector picker sheet */
             const sheetApi = {
@@ -1261,7 +1273,7 @@
             $('#clearSectors').addEventListener('click', () => { $$('input', choices).forEach(input => { input.checked = false; }); });
             $('#applySectors').addEventListener('click', async () => {
                 const apply = $('#applySectors');
-                const selected = $$('input:checked', choices).map(input => Number(input.value));
+                const selected = $$('input:checked', choices).map(input => input.value);
                 apply.disabled = true;
                 $('#sheetError').textContent = '';
                 try {
@@ -1269,6 +1281,7 @@
                     state.selected = result.selected_sectors.map(String);
                     state.request++;
                     sectorSelect.value = '';
+                    if (window.jQuery && jQuery.fn.select2) jQuery(sectorSelect).trigger('change.select2');
                     state.path = '';
                     sheetApi.hide();
                     await load(1);
@@ -1293,6 +1306,7 @@
                 openSector(id, { start, end }) {
                     filter.setDates(start, end);
                     sectorSelect.value = String(id);
+                    if (window.jQuery && jQuery.fn.select2) jQuery(sectorSelect).trigger('change.select2');
                     state.path = '';
                     showPanel(panels.server);
                     load(1);
@@ -1328,16 +1342,16 @@
             }
 
             function renderInsights(res) {
-                const lead = rows[0];
+                const lead = rows.find(r => r.files > 0);
                 $('#insightTotal').textContent = nf(res.total);
                 $('#insightLead').textContent = lead ? `${lead.name} (${nf(lead.files)})` : 'None';
-                $('#insightSectors').textContent = nf(rows.length);
+                $('#insightSectors').textContent = nf(rows.filter(r => r.files > 0).length);
             }
 
             function draw() {
                 stateEl.hidden = true;
                 scroll.hidden = false;
-                inner.style.minWidth = `${rows.length * (isNarrow() ? 56 : 48)}px`;
+                inner.style.minWidth = `${Math.max(rows.length * 64, 520)}px`;
                 drawChart('files', $('#filesChart'), columnBar({
                     labels: rows.map(r => r.name),
                     values: rows.map(r => r.files),
@@ -1372,7 +1386,7 @@
                 try {
                     const res = await getJson(`${D.routes.filesChart}?${params}`);
                     if (id !== request) return;
-                    rows = (res.sectors || []).filter(r => r.files > 0);
+                    rows = res.sectors || [];
                     renderInsights(res);
                     if (rows.length) draw();
                     else showState('No files were added in this date range. Try another range.');
@@ -1792,7 +1806,6 @@
                     stats: [
                         { label: 'Today', bind: 'serverToday', action: 'server-today' },
                         { label: 'Yesterday', bind: 'serverYesterday', action: 'server-yesterday' },
-                        { label: 'Plot folders', bind: 'serverPlots' },
                         { label: 'Sectors selected', bind: 'sectorsSelected' },
                     ],
                     actions: [{ label: 'Browse folders', action: 'server-all' }],
