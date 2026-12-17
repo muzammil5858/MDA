@@ -536,6 +536,11 @@
         .select2-container--default .select2-selection--single { height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; display: flex; align-items: center; }
         .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 34px; font-size: 13px; color: #0f172a; padding-left: 10px; }
         .select2-container--default .select2-selection--single .select2-selection__arrow { height: 34px; }
+        #emptyDocPanel .data-table { width: 100%; border-collapse: collapse; }
+        #emptyDocPanel .data-table th,
+        #emptyDocPanel .data-table td { padding: 10px 16px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; text-align: left; font-size: 13px; }
+        #emptyDocPanel .data-table thead th { background: #f8fafc; font-weight: 700; color: #1e293b; }
+        #emptyDocPanel .data-table tbody tr:hover { background: #f8fafc; }
     </style>
 
     <div class="dash">
@@ -575,8 +580,10 @@
                     <p class="panel__sub">Sector, block and plot folders</p>
                 </div>
                 <div class="headline-stats">
-                    <div><strong data-bind="filesTotal">{{ $serverFilesCount }}</strong><span>Files</span></div>
+                    <div><strong data-bind="filesTotal">{{ $serverFilesCount }}</strong><span>Plot Folders</span></div>
+                    <div><strong>{{ $plotFilesCount }}</strong><span>Plot Files</span></div>
                     <div><strong data-bind="serverToday">{{ $serverTodayCount }}</strong><span>Today</span></div>
+                    <button type="button" class="ui-btn ui-btn--sm" id="openEmptyDocModal">Missing PD ({{ count($emptyDocFolders) }})</button>
                     <button type="button" class="ui-btn ui-btn--sm" id="closeServerPanel">Close</button>
                 </div>
             </div>
@@ -745,6 +752,43 @@
             </div>
         </section>
 
+        {{-- ================= EMPTY PD / DOCUMENT FOLDERS (above graph) ================= --}}
+        <section class="panel" id="emptyDocPanel" hidden>
+            <div class="panel__head">
+                <div>
+                    <h2 class="panel__title"><span class="title-icon"><i class="bi bi-folder-x"></i></span>Empty PD / Document Folders ({{ count($emptyDocFolders) }})</h2>
+                    <p class="panel__sub">Check the `PD`, `property_document`, and `complete_property_file` folders and identify any folders that contain no files.</p>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <input type="search" id="emptyDocSearch" class="ui-input" placeholder="Search sector, block or path..." style="height:34px;min-width:210px;">
+                    <button type="button" class="ui-btn ui-btn--sm" id="closeEmptyDocPanel">Close</button>
+                </div>
+            </div>
+            <div class="panel__body">
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Sector</th>
+                                <th>Block</th>
+                                <th>Folder</th>
+                                <th class="text-start">Path</th>
+                            </tr>
+                        </thead>
+                        <tbody id="emptyDocBody"></tbody>
+                    </table>
+                </div>
+                <div class="pager" id="emptyDocPager" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                    <span id="emptyDocInfo" class="panel__sub" style="margin:0;"></span>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" class="ui-btn ui-btn--sm" id="emptyDocPrev">Previous</button>
+                        <button type="button" class="ui-btn ui-btn--sm" id="emptyDocNext">Next</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         {{-- ================= FILES BY SECTOR CHART (Scanning tab) ================= --}}
         <section class="chart-card chart-card--wide" id="filesChartCard" data-tab-only="scanning" aria-labelledby="filesChartTitle">
             <div class="chart-card__head">
@@ -752,7 +796,10 @@
                     <h2 class="chart-card__title" id="filesChartTitle"><span class="title-icon"><i class="bi bi-bar-chart-fill"></i></span>Files by sector</h2>
                     <p class="panel__sub" id="filesChartSub">Document files on the server, grouped by sector</p>
                 </div>
-                <button type="button" class="ui-btn ui-btn--sm" id="filesChartRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <button type="button" class="ui-btn ui-btn--sm" id="openEmptyDocModalChart">Missing PD ({{ count($emptyDocFolders) }})</button>
+                    <button type="button" class="ui-btn ui-btn--sm" id="filesChartRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+                </div>
             </div>
             <div class="chart-card__body">
                 <div id="filesChartFilter"></div>
@@ -1398,6 +1445,60 @@
             }
 
             $('#filesChartRefresh').addEventListener('click', load);
+            const emptyDocPanel = $('#emptyDocPanel');
+            const emptyDocData = @json($emptyDocFolders);
+            if (emptyDocPanel) {
+                const bodyEl = $('#emptyDocBody');
+                const infoEl = $('#emptyDocInfo');
+                const prevBtn = $('#emptyDocPrev');
+                const nextBtn = $('#emptyDocNext');
+                const searchEl = $('#emptyDocSearch');
+                const perPage = 10;
+                let page = 1;
+                let filtered = emptyDocData;
+
+                const renderEmptyDocs = () => {
+                    const total = filtered.length;
+                    const pages = Math.max(1, Math.ceil(total / perPage));
+                    if (page > pages) page = pages;
+                    const start = (page - 1) * perPage;
+                    const slice = filtered.slice(start, start + perPage);
+                    bodyEl.innerHTML = slice.length
+                        ? slice.map((item, idx) => `
+                            <tr>
+                                <td>${start + idx + 1}</td>
+                                <td>${esc(item.sector)}</td>
+                                <td>${esc(item.block)}</td>
+                                <td>${esc(item.folder)}</td>
+                                <td class="text-start" style="font-family:monospace;font-size:12px;">${esc(item.path)}</td>
+                            </tr>`).join('')
+                        : '<tr><td colspan="5" class="text-center">Koi empty PD folder nahi mila.</td></tr>';
+                    infoEl.textContent = total ? `Showing ${start + 1}-${Math.min(start + perPage, total)} of ${total} (Page ${page} of ${pages})` : '0 folders';
+                    prevBtn.disabled = page <= 1;
+                    nextBtn.disabled = page >= pages;
+                };
+
+                const togglePanel = (show) => {
+                    emptyDocPanel.hidden = !show;
+                    if (show) {
+                        renderEmptyDocs();
+                        emptyDocPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                };
+                $('#openEmptyDocModal')?.addEventListener('click', () => togglePanel(emptyDocPanel.hidden));
+                $('#openEmptyDocModalChart')?.addEventListener('click', () => togglePanel(emptyDocPanel.hidden));
+                $('#closeEmptyDocPanel')?.addEventListener('click', () => togglePanel(false));
+                prevBtn?.addEventListener('click', () => { if (page > 1) { page--; renderEmptyDocs(); } });
+                nextBtn?.addEventListener('click', () => { page++; renderEmptyDocs(); });
+                searchEl?.addEventListener('input', () => {
+                    const q = searchEl.value.trim().toLowerCase();
+                    filtered = q ? emptyDocData.filter(r =>
+                        `${r.sector} ${r.block} ${r.folder} ${r.path}`.toLowerCase().includes(q)
+                    ) : emptyDocData;
+                    page = 1;
+                    renderEmptyDocs();
+                });
+            }
             return { filter, load, resize: () => charts.files?.resize() };
         })();
 

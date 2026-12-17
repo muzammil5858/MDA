@@ -56,6 +56,8 @@ class QAController extends Controller
             $serverInventory['folders'],
             $savedServerSectors->map(fn ($id) => (int) $id)->all()
         );
+        $plotFilesCount = $serverInventory['plot_files_count'];
+        $emptyDocFolders = $serverInventory['empty_doc_folders'];
         $entryCreationCount = \App\Models\PropertyFieldEntry::query()
             ->whereHas('property', function ($q) use ($allowedSectorIds) {
                 $q->when($allowedSectorIds, fn ($qq) => $qq->whereIn('sector_id', $allowedSectorIds))
@@ -456,6 +458,8 @@ class QAController extends Controller
                 'filesUploadedCount',
                 'serverFilesCount',
                     'serverPlotFoldersCount',
+                    'plotFilesCount',
+                    'emptyDocFolders',
                     'serverTodayCount',
                     'serverYesterdayCount',
                 'savedServerSectors',
@@ -1431,15 +1435,6 @@ class QAController extends Controller
 
     private function isDocumentFile(string $path): bool
     {
-        $parts = explode('/', str_replace('\\', '/', $path));
-        array_pop($parts); // file ka naam hata do
-
-        foreach ($parts as $part) {
-            if (in_array(strtolower($part), self::SERVER_DOC_FOLDERS, true)) {
-                return true;
-            }
-        }
-
         return false;
     }
 
@@ -1450,8 +1445,13 @@ class QAController extends Controller
     private function documentKey(string $path): string
     {
         $parts = explode('/', str_replace('\\', '/', $path));
-        if (($parts[0] ?? '') === 'MDA') {
+        if (strtolower($parts[0] ?? '') === 'mda') {
             array_shift($parts);
+        }
+
+        // mujahid_town / block / subblock / folder  ->  mujahid_town/block/subblock/folder
+        if (strtolower($parts[0] ?? '') === 'mujahid_town' && count($parts) >= 5) {
+            return strtolower($parts[0] . '/' . $parts[1] . '/' . $parts[2] . '/' . $parts[3]);
         }
 
         // Sector/Block/Plot/PD/file.pdf  ->  sector/block/plot
@@ -1504,6 +1504,8 @@ class QAController extends Controller
             'sectors' => $fileManagerSectors,
             'files' => $files,
             'folders' => $folders,
+            'plot_files_count' => $plotFilesCount,
+            'empty_doc_folders' => $emptyDocFolders,
         ];
         }
 
@@ -1513,6 +1515,9 @@ class QAController extends Controller
                 && !str_starts_with($entry->getFilename(), '.')
                 && $entry->isReadable()
         );
+        $plotFilesCount = 0;
+        $docFolderPaths = [];
+        $nonEmptyDocFolderPaths = [];
         $iterator = new \RecursiveIteratorIterator($filter, \RecursiveIteratorIterator::SELF_FIRST);
         foreach ($iterator as $entry) {
             $path = substr($entry->getPathname(), strlen($root) + 1);
@@ -1531,14 +1536,56 @@ class QAController extends Controller
             ];
             if ($entry->isDir()) {
                 $folders->push($record);
+                $dirParts = $parts;
+                if (strtolower($dirParts[0] ?? '') === 'mda') {
+                    array_shift($dirParts);
+                }
+                $isMujahidTown = strtolower($dirParts[0] ?? '') === 'mujahid_town';
+                $isPlotFolder = $isMujahidTown
+                    ? str_starts_with(strtolower($entry->getFilename()), 'plot')
+                    : count($dirParts) === 3;
+                if ($isPlotFolder) {
+                    $files->push($record + [
+                        'is_doc' => true,
+                        'doc_key' => strtolower(implode('/', $dirParts)),
+                    ]);
+                }
+                if (in_array(strtolower($entry->getFilename()), self::SERVER_DOC_FOLDERS, true)) {
+                    $docFolderPaths[$path] = $record;
+                }
             } elseif ($entry->isFile()) {
-                // Sari files list mein dikhengi, lekin ginti sirf PD / property_document ki hogi
+                $dirPath = dirname($path);
+                foreach ($docFolderPaths as $docPath => $_) {
+                    if ($dirPath === $docPath || str_starts_with($dirPath, $docPath . DIRECTORY_SEPARATOR)) {
+                        $plotFilesCount++;
+                        $nonEmptyDocFolderPaths[$docPath] = true;
+                        break;
+                    }
+                }
+                // Sari files list mein dikhengi, lekin ginti sirf folder rules se hogi
+                $record['is_file'] = true;
                 $record['is_doc'] = $this->isDocumentFile($path);
-                // Plot ki pehchan: PD / property_document mein jitni bhi files hon, plot aik hi ginna hai
                 $record['doc_key'] = $record['is_doc'] ? $this->documentKey($path) : null;
                 $files->push($record);
             }
         }
+
+        $emptyDocFolders = collect($docFolderPaths)
+            ->reject(fn ($_, $docPath) => isset($nonEmptyDocFolderPaths[$docPath]))
+            ->map(function ($record) {
+                $parts = explode('/', str_replace('\\', '/', $record['path']));
+                if (strtolower($parts[0] ?? '') === 'mda') {
+                    array_shift($parts);
+                }
+                return [
+                    'sector' => $record['sector'],
+                    'block' => $parts[1] ?? '-',
+                    'folder' => $parts[2] ?? $record['name'],
+                    'path' => $record['path'],
+                ];
+            })
+            ->values()
+            ->all();
 
         $fileManagerSectors = $folders
             ->filter(function ($folder) {
@@ -1558,6 +1605,8 @@ class QAController extends Controller
             'sectors' => $fileManagerSectors,
             'files' => $files,
             'folders' => $folders,
+            'plot_files_count' => $plotFilesCount,
+            'empty_doc_folders' => $emptyDocFolders,
         ];
     }
 
@@ -1633,6 +1682,7 @@ class QAController extends Controller
                 if ($hasFilters && $sectorFiles->isEmpty()) {
                     continue;
                 }
+                $sectorRootPaths = $sectorRoots->where('sector', $sector->name)->pluck('path')->all();
                 $entries->push([
                     'name' => $sector->name,
                     'path' => 'sector:' . $sector->id,
@@ -1640,7 +1690,7 @@ class QAController extends Controller
                     'sector_id' => $sector->id,
                     'modified' => $sectorFiles->max('modified'),
                     'directory' => true,
-                    'folders' => $sectorRoots->where('sector', $sector->name)->count(),
+                    'folders' => $folders->filter(fn ($f) => in_array(dirname($f['path']), $sectorRootPaths, true))->count(),
                     'files' => $this->countDocuments($sectorFiles),
                     'url' => null,
                 ]);
@@ -1684,7 +1734,9 @@ class QAController extends Controller
                 }
                 $prefix = $folder['path'] . '/';
                 $inFolder = $files->filter(fn ($file) => str_starts_with($file['path'], $prefix));
-                $count = $this->countDocuments($inFolder);
+                $count = $virtualSector
+                    ? $this->countDocuments($inFolder)
+                    : $inFolder->where('is_file', true)->count();
                 // Date filter ho to sirf wo folders dikhao jin mein us range ki koi file ho
                 if ($hasFilters && $inFolder->isEmpty()) {
                     continue;

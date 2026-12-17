@@ -162,7 +162,7 @@ Route::middleware('auth')->group(function (){
     Route::put('/objection-request-detail/{id}', [ClerkController::class, 'updateObjection'])->name('objectionRequest_Update');
     Route::delete('/objection-request-detail/{id}', [ClerkController::class, 'deleteObjection'])->name('objectionRequest_Delete');
     Route::put('/objection-response/{id}/status', [ClerkController::class, 'updateResponseStatus'])->name('objectionResponse_UpdateStatus');
-    Route::put('/objection-response/{id}/authority-status', [ClerkController::class, 'updateResponseAuthorityStatus'])->name('objectionResponse_UpdateStatus');
+    Route::put('/objection-response/{id}/authority-status', [ClerkController::class, 'updateResponseAuthorityStatus'])->name('objectionResponse_UpdateAuthorityStatus');
 
     // User Objection Reply Routes
     Route::post('/objection-reply/{id}', [UsersController::class, 'submitObjectionReply'])->name('submitObjectionReply');
