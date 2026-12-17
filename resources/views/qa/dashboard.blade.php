@@ -1418,7 +1418,7 @@
                 serverFiles.openSector(row.id, filter.values());
             }
 
-            async function load() {
+            async function load(forceRefresh = false) {
                 const id = ++request;
                 const range = filter.values();
                 if (range.start && range.end && range.end < range.start) return;
@@ -1427,6 +1427,7 @@
                 const params = new URLSearchParams();
                 if (range.start) params.set('start', range.start);
                 if (range.end) params.set('end', range.end);
+                if (forceRefresh) params.set('refresh', '1');
                 $('#filesChartSub').textContent = describeRange(range);
                 showState('Loading...');
 
@@ -1444,7 +1445,7 @@
                 }
             }
 
-            $('#filesChartRefresh').addEventListener('click', load);
+            $('#filesChartRefresh').addEventListener('click', () => load(true));
             const emptyDocPanel = $('#emptyDocPanel');
             const emptyDocData = @json($emptyDocFolders);
             if (emptyDocPanel) {

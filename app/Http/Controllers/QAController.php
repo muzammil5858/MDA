@@ -1469,9 +1469,21 @@ class QAController extends Controller
         return $files->where('is_doc', true)->pluck('doc_key')->unique()->count();
     }
 
-    private function serverInventory(): array
+    private function serverInventory(bool $forceRefresh = false): array
     {
         $allowedSectorIds = $this->getUserSectorIds();
+        $cacheKey = 'server_inventory_v1_' . ($allowedSectorIds ? implode('_', $allowedSectorIds) : 'all');
+        if ($forceRefresh) {
+            \Illuminate\Support\Facades\Cache::forget($cacheKey);
+        }
+
+        return \Illuminate\Support\Facades\Cache::remember($cacheKey, 60, function () use ($allowedSectorIds) {
+            return $this->buildServerInventory($allowedSectorIds);
+        });
+    }
+
+    private function buildServerInventory(?array $allowedSectorIds): array
+    {
         $sectors = \App\Models\Sector::query()
             ->when($allowedSectorIds, fn ($query) => $query->whereIn('id', $allowedSectorIds))
             ->orderBy('name')->get(['id', 'name']);
@@ -1486,6 +1498,8 @@ class QAController extends Controller
         $files = collect();
         $folders = collect();
         if ($root === false) {
+            $plotFilesCount = 0;
+            $emptyDocFolders = [];
             $fileManagerSectors = $folders
             ->filter(function ($folder) {
                 $parts = explode('/', $folder['path']);
@@ -1555,12 +1569,15 @@ class QAController extends Controller
                 }
             } elseif ($entry->isFile()) {
                 $dirPath = dirname($path);
-                foreach ($docFolderPaths as $docPath => $_) {
-                    if ($dirPath === $docPath || str_starts_with($dirPath, $docPath . DIRECTORY_SEPARATOR)) {
+                while ($dirPath !== '.' && $dirPath !== '') {
+                    if (isset($docFolderPaths[$dirPath])) {
                         $plotFilesCount++;
-                        $nonEmptyDocFolderPaths[$docPath] = true;
+                        $nonEmptyDocFolderPaths[$dirPath] = true;
                         break;
                     }
+                    $parentDir = dirname($dirPath);
+                    if ($parentDir === $dirPath) break;
+                    $dirPath = $parentDir;
                 }
                 // Sari files list mein dikhengi, lekin ginti sirf folder rules se hogi
                 $record['is_file'] = true;
@@ -1633,6 +1650,41 @@ class QAController extends Controller
         return is_array($decoded) ? array_values(array_map('strval', $decoded)) : [];
     }
 
+    /** Index descendants once, rather than scanning every file for each child folder. */
+    private function serverBrowseIndex($files, $folders): array
+    {
+        $paths = [];
+        $children = [];
+        $bySector = [];
+        foreach ($folders as $folder) {
+            $paths[$folder['path']] = $folder;
+            $children[dirname($folder['path'])][] = $folder;
+        }
+        $stats = [];
+        $directFiles = [];
+        foreach ($files as $file) {
+            $bySector[$file['sector']][] = $file;
+            $parent = dirname($file['path']);
+            $directFiles[$parent][] = $file;
+            while ($parent !== '.' && $parent !== '') {
+                if (!isset($stats[$parent])) {
+                    $stats[$parent] = ['items' => 0, 'files' => 0, 'documents' => []];
+                }
+                $stats[$parent]['items']++;
+                if (!empty($file['is_file'])) $stats[$parent]['files']++;
+                if (!empty($file['is_doc'])) $stats[$parent]['documents'][$file['doc_key']] = true;
+                $next = dirname($parent);
+                if ($next === $parent) break;
+                $parent = $next;
+            }
+        }
+        foreach ($stats as &$stat) {
+            $stat['documents'] = count($stat['documents']);
+        }
+        unset($stat);
+        return compact('paths', 'children', 'stats', 'directFiles', 'bySector');
+    }
+
     public function serverFiles(Request $request)
     {
         $validated = $request->validate([
@@ -1660,6 +1712,8 @@ class QAController extends Controller
                 && (empty($validated['end']) || substr($file['modified'], 0, 10) <= $validated['end'])
                 && (empty($validated['sector']) || $file['sector'] === $validated['sector']);
         });
+        $browse = $this->serverBrowseIndex($files, $folders);
+        $selectedLookup = array_fill_keys($selected, true);
         $filteredFiles = $this->countDocuments($files);
         $entries = collect();
         $parent = null;
@@ -1678,7 +1732,7 @@ class QAController extends Controller
                 if (!empty($validated['sector']) && $sector->id !== $validated['sector']) {
                     continue;
                 }
-                $sectorFiles = $files->where('sector', $sector->name);
+                $sectorFiles = collect($browse['bySector'][$sector->name] ?? []);
                 if ($hasFilters && $sectorFiles->isEmpty()) {
                     continue;
                 }
@@ -1690,7 +1744,7 @@ class QAController extends Controller
                     'sector_id' => $sector->id,
                     'modified' => $sectorFiles->max('modified'),
                     'directory' => true,
-                    'folders' => $folders->filter(fn ($f) => in_array(dirname($f['path']), $sectorRootPaths, true))->count(),
+                    'folders' => array_sum(array_map(fn ($root) => count($browse['children'][$root] ?? []), $sectorRootPaths)),
                     'files' => $this->countDocuments($sectorFiles),
                     'url' => null,
                 ]);
@@ -1704,7 +1758,7 @@ class QAController extends Controller
                 $displayPath = $sectorKey;
                 $parent = '';
             } else {
-                $folder = $folders->firstWhere('path', $path);
+                $folder = $browse['paths'][$path] ?? null;
                 abort_unless($folder && in_array($folder['sector'], $selected, true), 404);
                 $parents = [$path];
                 $displayPath = $path;
@@ -1716,40 +1770,26 @@ class QAController extends Controller
                 }
             }
 
-            $files = $files->filter(function ($file) use ($parents) {
-                foreach ($parents as $directory) {
-                    if (str_starts_with($file['path'], $directory . '/')) {
-                        return true;
-                    }
-                }
+            $filteredFiles = $this->countDocuments(collect($parents)->flatMap(
+                fn ($directory) => collect($browse['bySector'][$virtualSector ? $sectorKey : $folder['sector']] ?? [])
+                    ->filter(fn ($file) => str_starts_with($file['path'], $directory . '/'))
+            ));
 
-                return false;
-            });
-            $filteredFiles = $this->countDocuments($files);
-
-            foreach ($folders as $folder) {
-                if (!in_array(dirname($folder['path']), $parents, true)
-                    || !in_array($folder['sector'], $selected, true)) {
-                    continue;
+            foreach ($parents as $directory) {
+                foreach ($browse['children'][$directory] ?? [] as $folder) {
+                    if (!isset($selectedLookup[$folder['sector']])) continue;
+                    $stat = $browse['stats'][$folder['path']] ?? ['items' => 0, 'files' => 0, 'documents' => 0];
+                    if ($hasFilters && !$stat['items']) continue;
+                    $entries->push($folder + [
+                        'directory' => true,
+                        'folders' => count($browse['children'][$folder['path']] ?? []),
+                        'files' => $virtualSector ? $stat['documents'] : $stat['files'],
+                        'url' => null,
+                    ]);
                 }
-                $prefix = $folder['path'] . '/';
-                $inFolder = $files->filter(fn ($file) => str_starts_with($file['path'], $prefix));
-                $count = $virtualSector
-                    ? $this->countDocuments($inFolder)
-                    : $inFolder->where('is_file', true)->count();
-                // Date filter ho to sirf wo folders dikhao jin mein us range ki koi file ho
-                if ($hasFilters && $inFolder->isEmpty()) {
-                    continue;
-                }
-                $folderCount = $folders->filter(fn ($child) => dirname($child['path']) === $folder['path'])->count();
-                $entries->push($folder + ['directory' => true, 'folders' => $folderCount, 'files' => $count, 'url' => null]);
-            }
-            foreach ($files as $file) {
-                if (in_array(dirname($file['path']), $parents, true)) {
+                foreach ($browse['directFiles'][$directory] ?? [] as $file) {
                     $entries->push($file + [
-                        'directory' => false,
-                        'folders' => null,
-                        'files' => null,
+                        'directory' => false, 'folders' => null, 'files' => null,
                         'url' => route('file.viewer', ['path' => $file['path']]),
                     ]);
                 }
@@ -1788,27 +1828,32 @@ class QAController extends Controller
             'end'   => ['nullable', 'date_format:Y-m-d', ...($request->filled('start') ? ['after_or_equal:start'] : [])],
         ]);
 
-        ['files' => $files, 'sectors' => $sectors] = $this->serverInventory();
+        ['files' => $files, 'sectors' => $sectors] = $this->serverInventory($request->boolean('refresh'));
 
         $selected = array_values(array_intersect(
             $this->getSavedServerFolders((int) auth()->id()),
             $sectors->pluck('id')->all()
         ));
+        $selectedLookup = array_flip($selected);
 
-        $inRange = $files->filter(function ($file) use ($validated, $selected) {
+        $inRange = $files->filter(function ($file) use ($validated, $selectedLookup) {
+            if (!isset($selectedLookup[$file['sector']])) {
+                return false;
+            }
             $day = substr($file['modified'], 0, 10);
 
-            return in_array($file['sector'], $selected, true)
-                && (empty($validated['start']) || $day >= $validated['start'])
+            return (empty($validated['start']) || $day >= $validated['start'])
                 && (empty($validated['end']) || $day <= $validated['end']);
         });
 
+        $groupedBySector = $inRange->groupBy('sector');
+
         $rows = $sectors
-            ->whereIn('id', $selected)
+            ->filter(fn ($sector) => isset($selectedLookup[$sector->id]))
             ->map(fn ($sector) => [
                 'id'    => $sector->id,
                 'name'  => $sector->name,
-                'files' => $this->countDocuments($inRange->where('sector', $sector->name)),
+                'files' => $this->countDocuments($groupedBySector->get($sector->name, collect())),
             ])
             ->values();
 
