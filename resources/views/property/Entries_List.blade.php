@@ -71,7 +71,7 @@
                                 <div class="col-md-4">
                                     <div class="small-box bg-info">
                                         <div class="inner">
-                                            <h3>{{ $data->count() }}</h3>
+                                            <h3>{{ number_format($totalEntries) }}</h3>
                                             <p>Total Entries</p>
                                         </div>
                                         <div class="icon">
@@ -82,9 +82,7 @@
                                 <div class="col-md-4">
                                     <div class="small-box bg-success">
                                         <div class="inner">
-                                            <h3>{{ $data->filter(function($item) {
-                                                return $item->attachment && $item->attachment->property_document;
-                                            })->count() }}</h3>
+                                            <h3>{{ number_format($uploadedEntries) }}</h3>
                                             <p>Files Uploaded</p>
                                         </div>
                                         <div class="icon">
@@ -95,9 +93,7 @@
                                 <div class="col-md-4">
                                     <div class="small-box bg-danger">
                                         <div class="inner">
-                                            <h3>{{ $data->filter(function($item) {
-                                                return !$item->attachment || !$item->attachment->property_document;
-                                            })->count() }}</h3>
+                                            <h3>{{ number_format($missingEntries) }}</h3>
                                             <p>Files Missing</p>
                                         </div>
                                         <div class="icon">
@@ -122,59 +118,7 @@
                                         <th>Action</th>
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    @forelse($data as $dat)
-                                        <tr>
-                                            <td>{{ $loop->iteration }}</td>
-                                            <td>{{ $dat->applicant_name ?? 'N/A' }}</td>
-                                            <td>{{ $dat->application_no ?? 'N/A' }}</td>
-                                            <td>{{ $dat->plot_no ?? 'N/A' }}</td>
-                                            <td>{{ $dat->sector->name ?? 'N/A' }}</td>
-                                            <td>{{ $dat->block->name ?? 'N/A' }}</td>
-                                            <td>{{ $dat->subBlock->name ?? 'N/A' }}</td>
-
-                                            <td>{{ $dat->created_at ? date('d-m-Y', strtotime($dat->created_at)) : 'N/A' }}</td>
-                                            <td>
-                                                @if($dat->attachment && $dat->attachment->property_document)
-                                                    <span class="badge badge-success">
-                                                        <i class="fa fa-check-circle"></i> Uploaded
-                                                    </span>
-                                                @else
-                                                    <span class="badge badge-danger">
-                                                        <i class="fa fa-times-circle"></i> Missing
-                                                    </span>
-                                                @endif
-                                            </td>
-                                            <td>
-                                                <a href="{{ route('formEdit', $dat->id) }}">
-                                                    <i class="far fa-edit edit" data-toggle="tooltip" data-placement="top" title="Edit"></i>
-                                                </a>
-                                                <a href="{{ route('formDetail', $dat->id) }}">
-                                                    <i class="fa fa-wpforms ml-3 detail" data-toggle="tooltip" data-placement="top" title="View Detail"></i>
-                                                </a>
-                                                <a href="{{ route('formDelete', $dat->id) }}" onclick="return confirm('Are you sure you want to delete this property?')">
-                                                    <i class="fa fa-trash ml-3 delete" aria-hidden="true"></i>
-                                                </a>
-                                                @if(!$dat->attachment || !$dat->attachment->property_document)
-                                                    <a href="{{ route('formEdit', $dat->id) }}#step-4" class="ml-3">
-                                                        <i class="fa fa-upload text-success" data-toggle="tooltip" data-placement="top" title="Upload File"></i>
-                                                    </a>
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="8" class="text-center">
-                                                <div class="alert alert-info">
-                                                    <i class="fa fa-info-circle"></i>
-                                                    No entries found for {{ auth()->user()->name }}.
-                                                    <br>
-
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
+                                <tbody></tbody>
                             </table>
                         </div>
                     </div>
@@ -183,24 +127,46 @@
         </div>
     </div>
 
-    <script src="../../plugins/jquery/jquery.min.js"></script>
-    <script src="../../plugins/bootstrap/js/bootstrap.bundle.min.js"></script>
-    <script src="../../plugins/datatables/jquery.dataTables.min.js"></script>
-    <script src="../../plugins/datatables-bs4/js/dataTables.bootstrap4.min.js"></script>
-    <script src="../../plugins/datatables-responsive/js/dataTables.responsive.min.js"></script>
-    <script src="../../plugins/datatables-responsive/js/responsive.bootstrap4.min.js"></script>
-    <script src="../../plugins/datatables-buttons/js/dataTables.buttons.min.js"></script>
-    <script src="../../plugins/datatables-buttons/js/buttons.bootstrap4.min.js"></script>
-    <script src="../../dist/js/adminlte.min.js"></script>
-    <script src="../../dist/js/demo.js"></script>
+    <script src="{{ asset('plugins/datatables/jquery.dataTables.min.js') }}"></script>
+    <script src="{{ asset('plugins/datatables-bs4/js/dataTables.bootstrap4.min.js') }}"></script>
+    <script src="{{ asset('plugins/datatables-responsive/js/dataTables.responsive.min.js') }}"></script>
+    <script src="{{ asset('plugins/datatables-responsive/js/responsive.bootstrap4.min.js') }}"></script>
     <script>
         $(function () {
-            $("#example1").DataTable({
-                "order": [],
-                "responsive": true,
-                "lengthChange": false,
-                "autoWidth": false,
-            }).buttons().container().appendTo('#example1_wrapper .col-md-6:eq(0)');
+            var safeText = $.fn.dataTable.render.text();
+            $('#example1').DataTable({
+                processing: true,
+                serverSide: true,
+                responsive: true,
+                autoWidth: false,
+                pageLength: 10,
+                lengthMenu: [10, 25, 50, 100],
+                searchDelay: 400,
+                order: [[0, 'desc']],
+                ajax: { url: @json(route('entriesList')), type: 'GET' },
+                columns: [
+                    { data: 'number', orderable: false, searchable: false },
+                    { data: 'applicant_name', render: safeText },
+                    { data: 'application_no', render: safeText },
+                    { data: 'plot_no', render: safeText },
+                    { data: 'sector', render: safeText },
+                    { data: 'block', render: safeText },
+                    { data: 'sub_block', render: safeText },
+                    { data: 'indexing_date', render: safeText },
+                    { data: null, orderable: false, searchable: false, render: function (data, type, row) { return row.has_file ? '<span class="badge badge-success"><i class="fa fa-check-circle"></i> Uploaded</span>' : '<span class="badge badge-danger"><i class="fa fa-times-circle"></i> Missing</span>'; } },
+                    { data: null, orderable: false, searchable: false, render: function (data, type, row) {
+                        var box = $('<div>');
+                        $('<a>').attr({href:row.edit_url, title:'Edit', 'aria-label':'Edit'}).append($('<i class="far fa-edit edit">')).appendTo(box);
+                        $('<a>').attr({href:row.detail_url, title:'View detail', 'aria-label':'View detail'}).append($('<i class="fa fa-wpforms ml-3 detail">')).appendTo(box);
+                        $('<a class="form-list-delete">').attr({href:row.delete_url, title:'Delete', 'aria-label':'Delete'}).append($('<i class="fa fa-trash ml-3 delete">')).appendTo(box);
+                        return box.html();
+                    } }
+                ],
+                language: { emptyTable: 'No entries found.', searchPlaceholder: 'Search properties' }
+            });
+            $('#example1').on('click', '.form-list-delete', function (event) {
+                if (!window.confirm('Are you sure you want to delete this property?')) event.preventDefault();
+            });
         });
     </script>
 </x-app-layout>

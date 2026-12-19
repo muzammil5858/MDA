@@ -433,6 +433,12 @@
 }
 
 }
+        .complete-file-confirm { position:fixed; inset:0; z-index:100010; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(15,23,42,.45); }
+        .complete-file-confirm[hidden] { display:none !important; }
+        .complete-file-confirm .modal-dialog { width:100%; max-width:520px; margin:0; pointer-events:auto; min-height:0; }
+        .complete-file-confirm .modal-content { box-shadow:0 20px 60px rgba(15,23,42,.22); }
+        .complete-file-confirm .modal-footer { flex-wrap:wrap; gap:8px; }
+        @media(max-width:540px) { .complete-file-confirm { padding:14px; } .complete-file-confirm .modal-footer .btn { width:100%; margin:0; } }
     </style>
 
     <div class="py-4">
@@ -1289,6 +1295,22 @@
 </fieldset>
 
                             </form>
+                            <div class="complete-file-confirm" id="completeFileConfirmModal" hidden tabindex="-1" role="dialog" aria-labelledby="completeFileConfirmTitle" aria-describedby="completeFileConfirmMessage" aria-modal="true" aria-hidden="true">
+                                <div class="modal-dialog modal-dialog-centered" role="document">
+                                    <div class="modal-content" style="border:1px solid #dce1ea;border-radius:14px;overflow:hidden;">
+                                        <div class="modal-header" style="background:#f3f7fa;">
+                                            <h5 class="modal-title" id="completeFileConfirmTitle" style="color:#054468;font-weight:600;">Count this update as an entry?</h5>
+                                            <button type="button" class="close" id="completeFileConfirmClose" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                                        </div>
+                                        <div class="modal-body" id="completeFileConfirmMessage">If you do not check the Complete File Data checkbox, this update will not be counted as an entry. Would you like to check it before updating?</div>
+                                        <div class="modal-footer">
+                                            <button type="button" class="btn btn-light" id="completeFileConfirmCancel">Cancel</button>
+                                            <button type="button" class="btn btn-outline-secondary" id="completeFileConfirmNo">No, update without checking</button>
+                                            <button type="button" class="btn" id="completeFileConfirmYes" style="background:#054468;color:#fff;">Yes, check and update</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                             <div id="upload-progress-overlay">
     <div id="upload-progress-card">
         <h4>Updating, please wait...</h4>
@@ -1850,8 +1872,51 @@ $(document).ready(function () {
         $('html, body').animate({ scrollTop: box.offset().top - 100 }, 300);
     }
 
+var completeFileDecisionMade = false;
+var completeFileDialog = document.getElementById('completeFileConfirmModal');
+// Keep the dialog outside the scrollable form card and independent of Bootstrap's jQuery plugin.
+document.body.appendChild(completeFileDialog);
+function closeCompleteFileDialog() {
+    completeFileDialog.hidden = true;
+    completeFileDialog.setAttribute('aria-hidden', 'true');
+    document.getElementById('submit-btn').focus();
+}
+function openCompleteFileDialog() {
+    completeFileDialog.hidden = false;
+    completeFileDialog.setAttribute('aria-hidden', 'false');
+    document.getElementById('completeFileConfirmCancel').focus();
+}
+$('#completeFileConfirmCancel, #completeFileConfirmClose').on('click', function () {
+    completeFileDecisionMade = false;
+    closeCompleteFileDialog();
+});
+completeFileDialog.addEventListener('click', function (event) {
+    if (event.target === completeFileDialog) closeCompleteFileDialog();
+});
+completeFileDialog.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') { event.preventDefault(); closeCompleteFileDialog(); }
+    if (event.key === 'Tab') {
+        var buttons = completeFileDialog.querySelectorAll('button');
+        var first = buttons[0], last = buttons[buttons.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }
+});
+$('#completeFileConfirmYes, #completeFileConfirmNo').on('click', function () {
+    $completeFileCheck.prop('checked', this.id === 'completeFileConfirmYes').trigger('change');
+    completeFileDecisionMade = true;
+    closeCompleteFileDialog();
+    $('#msform').trigger('submit');
+});
+
 $('#msform').on('submit', function (e) {
     e.preventDefault();
+    if ($('#submit-btn').prop('disabled')) return;
+    if (!$completeFileCheck.prop('checked') && !completeFileDecisionMade) {
+        openCompleteFileDialog();
+        return;
+    }
+    completeFileDecisionMade = false;
 
     // Remove dashes from CNIC fields
     $('.cnic-input').each(function() {

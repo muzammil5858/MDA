@@ -296,35 +296,132 @@ class PropertyController extends Controller
     /**
      * List of all submitted properties (with related data).
      */
-    public function formList()
+    public function formList(Request $request)
     {
-        $data = Property::with(['payment', 'plotHistories', 'attachment', 'sector', 'block'])
-            ->whereNull('user_id')
-            ->latest()
-            ->get();
-
-        return view('property.formlist', compact('data'));
+        if (!$request->has('draw')) return view('property.formlist');
+        $filters = $request->validate([
+            'draw' => 'required|integer|min:0', 'start' => 'nullable|integer|min:0',
+            'length' => 'nullable|integer|min:1|max:100',
+            'search.value' => 'nullable|string|max:255',
+            'order.0.column' => 'nullable|integer|min:0|max:9',
+            'order.0.dir' => 'nullable|in:asc,desc',
+        ]);
+        $start = (int) ($filters['start'] ?? 0);
+        $length = (int) ($filters['length'] ?? 10);
+        $query = Property::query()->whereNull('user_id');
+        $total = (clone $query)->count();
+        $search = trim($request->input('search.value', '') ?? '');
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                foreach (['applicant_name', 'plot_no', 'application_no', 'allotment_date', 'created_at'] as $column) {
+                    $q->orWhere($column, 'like', "%{$search}%");
+                }
+                foreach (['sector', 'block', 'subBlock'] as $relation) {
+                    $q->orWhereHas($relation, fn ($related) => $related->where('name', 'like', "%{$search}%"));
+                }
+            });
+        }
+        $filtered = $search === '' ? $total : (clone $query)->count();
+        $columns = [0 => 'id', 1 => 'applicant_name', 2 => 'plot_no', 6 => 'allotment_date', 7 => 'created_at'];
+        $column = (int) $request->input('order.0.column', 7);
+        $direction = $request->input('order.0.dir', 'desc');
+        if (isset($columns[$column])) {
+            $query->orderBy($columns[$column], $direction);
+        } elseif (in_array($column, [3, 4, 5], true)) {
+            [$table, $foreign] = [3 => ['sectors', 'sector_id'], 4 => ['blocks', 'block_id'], 5 => ['sub_blocks', 'sub_block_id']][$column];
+            $query->orderBy(DB::table($table)->select('name')->whereColumn($table . '.id', 'properties.' . $foreign)->limit(1), $direction);
+        }
+        $properties = $query->orderByDesc('id')
+            ->select('id', 'applicant_name', 'plot_no', 'sector_id', 'block_id', 'sub_block_id', 'allotment_date', 'created_at')
+            ->with(['sector:id,name', 'block:id,name', 'subBlock:id,name'])
+            ->skip($start)->take($length)->get();
+        $rows = $properties->values()->map(function ($property, $index) use ($start) {
+            return [
+                'number' => $start + $index + 1,
+                'applicant_name' => $property->applicant_name ?? 'N/A',
+                'plot_no' => $property->plot_no ?? 'N/A',
+                'sector' => $property->sector->name ?? 'N/A',
+                'block' => $property->block->name ?? 'N/A',
+                'sub_block' => $property->subBlock->name ?? 'N/A',
+                'allotment_date' => $property->allotment_date ? date('d-m-Y', strtotime($property->allotment_date)) : 'N/A',
+                'indexing_date' => $property->created_at ? $property->created_at->format('d-m-Y') : 'N/A',
+                'edit_url' => route('formEdit', $property->id),
+                'detail_url' => route('formDetail', $property->id),
+                'delete_url' => route('formDelete', $property->id),
+            ];
+        });
+        return response()->json(['draw' => (int) $filters['draw'], 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => $rows]);
     }
 
     /**
      * List of properties created by the logged-in user.
      */
-    public function entriesList()
+    public function entriesList(Request $request)
     {
-        $data = Property::with(['payment', 'plotHistories', 'attachment', 'sector', 'block'])
-            ->where('user_id', auth()->id())
-            ->get()
-            ->sort(function ($left, $right) {
-                $leftPlot = trim((string) $left->plot_no);
-                $rightPlot = trim((string) $right->plot_no);
-                if ($leftPlot === '' || $rightPlot === '') {
-                    return ($leftPlot === '') <=> ($rightPlot === '');
+        if (!$request->has('draw')) {
+            $base = Property::where('user_id', auth()->id());
+            $totalEntries = (clone $base)->count();
+            $uploadedEntries = (clone $base)->whereHas('attachment', fn ($q) => $q->whereNotNull('property_document')->where('property_document', '!=', ''))->count();
+            $missingEntries = $totalEntries - $uploadedEntries;
+            return view('property.Entries_List', compact('totalEntries', 'uploadedEntries', 'missingEntries'));
+        }
+        $filters = $request->validate([
+            'draw' => 'required|integer|min:0', 'start' => 'nullable|integer|min:0',
+            'length' => 'nullable|integer|min:1|max:100',
+            'search.value' => 'nullable|string|max:255',
+            'order.0.column' => 'nullable|integer|min:0|max:9',
+            'order.0.dir' => 'nullable|in:asc,desc',
+        ]);
+        $start = (int) ($filters['start'] ?? 0);
+        $length = (int) ($filters['length'] ?? 10);
+        $query = Property::query()->where('user_id', auth()->id());
+        $total = (clone $query)->count();
+        $search = trim($request->input('search.value', '') ?? '');
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                foreach (['applicant_name', 'plot_no', 'application_no', 'allotment_date', 'created_at'] as $column) {
+                    $q->orWhere($column, 'like', "%{$search}%");
                 }
-                return strnatcasecmp($leftPlot, $rightPlot) ?: ($left->id <=> $right->id);
-            })
-            ->values();
-
-        return view('property.Entries_List', compact('data'));
+                foreach (['sector', 'block', 'subBlock'] as $relation) {
+                    $q->orWhereHas($relation, fn ($related) => $related->where('name', 'like', "%{$search}%"));
+                }
+            });
+        }
+        $filtered = $search === '' ? $total : (clone $query)->count();
+        $columns = [0 => 'id', 1 => 'applicant_name', 2 => 'application_no', 3 => 'plot_no', 7 => 'created_at'];
+        $column = (int) $request->input('order.0.column', 0);
+        $direction = $request->input('order.0.dir', 'desc');
+        if ($column === 3) {
+            $query->orderByRaw("CASE WHEN plot_no IS NULL OR TRIM(plot_no) = '' THEN 1 ELSE 0 END")
+                ->orderByRaw('CAST(plot_no AS UNSIGNED) ' . $direction)->orderBy('plot_no', $direction);
+        } elseif (isset($columns[$column])) {
+            $query->orderBy($columns[$column], $direction);
+        } elseif (in_array($column, [4, 5, 6], true)) {
+            [$table, $foreign] = [4 => ['sectors', 'sector_id'], 5 => ['blocks', 'block_id'], 6 => ['sub_blocks', 'sub_block_id']][$column];
+            $query->orderBy(DB::table($table)->select('name')->whereColumn($table . '.id', 'properties.' . $foreign)->limit(1), $direction);
+        }
+        $properties = $query->orderByDesc('id')
+            ->select('id', 'applicant_name', 'application_no', 'plot_no', 'sector_id', 'block_id', 'sub_block_id', 'allotment_date', 'created_at')
+            ->with(['sector:id,name', 'block:id,name', 'subBlock:id,name', 'attachment:id,property_id,property_document'])
+            ->skip($start)->take($length)->get();
+        $rows = $properties->values()->map(function ($property, $index) use ($start) {
+            return [
+                'number' => $start + $index + 1,
+                'applicant_name' => $property->applicant_name ?? 'N/A',
+                'application_no' => $property->application_no ?? 'N/A',
+                'has_file' => !empty($property->attachment->property_document),
+                'plot_no' => $property->plot_no ?? 'N/A',
+                'sector' => $property->sector->name ?? 'N/A',
+                'block' => $property->block->name ?? 'N/A',
+                'sub_block' => $property->subBlock->name ?? 'N/A',
+                'allotment_date' => $property->allotment_date ? date('d-m-Y', strtotime($property->allotment_date)) : 'N/A',
+                'indexing_date' => $property->created_at ? $property->created_at->format('d-m-Y') : 'N/A',
+                'edit_url' => route('formEdit', $property->id),
+                'detail_url' => route('formDetail', $property->id),
+                'delete_url' => route('formDelete', $property->id),
+            ];
+        });
+        return response()->json(['draw' => (int) $filters['draw'], 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => $rows]);
     }
 
     /**
@@ -679,12 +776,16 @@ if (!empty($fieldsChanged)) {
             $this->storeAttachmentFiles($request, $property, $attachmentData);
 
             $attachment = Attchement::where('property_id', $property->id)->first();
-            $hasFile = $request->hasFile('property_document') ||
-                       ($attachment && !empty($attachment->property_document));
+            // Use the final attachment path: it includes File Manager selections and uploads.
+            $hasFile = !empty($attachmentData['property_document'])
+                || ($attachment && !empty($attachment->property_document));
 
-            if ($confirmChecked && $attachment && !$attachment->status && $hasFile) {
-                $attachmentData['status']     = true;
-                $attachmentData['entry_date'] = now();
+            if ($confirmChecked && $hasFile) {
+                $attachmentData['status'] = true;
+                // Keep the original completion date; fill it on first confirmation or repair.
+                if (!$attachment || !$attachment->status || !$attachment->entry_date) {
+                    $attachmentData['entry_date'] = now();
+                }
             }
 
             if ($attachment) {
