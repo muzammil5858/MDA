@@ -50,6 +50,9 @@ class AuthenticatedSessionController extends Controller
         if(Auth::user()->hasRole('admin')){
             return redirect()->intended('users');
         }
+        if(Auth::user()->hasRole('director')){
+            return redirect()->route('sectors.directory');
+        }
         if(Auth::user()->hasRole('QA')){
             return redirect()->route('mdaqaproperty');
         }
@@ -61,9 +64,6 @@ class AuthenticatedSessionController extends Controller
         }
         if (Auth::user()->hasAnyRole(['town_planner', 'Accountant', 'lawyer'])) {
             return redirect()->route('one-w.hdm.index');
-        }
-        if(Auth::user()->hasRole('director')){
-            return redirect('/dashboard');
         }
 
             return redirect('/form');

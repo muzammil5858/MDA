@@ -1218,11 +1218,21 @@ public function propertiesFiltered(Request $request, $sector = null, $block = nu
     $sector = $sector ?: $request->query('sector');
     $block  = $block ?: $request->query('block');
 
-    $query = Property::with([
-        'sector',
-        'block',
-        'subBlock',
-    ]);
+    $query = Property::select('properties.id','applicant_name','application_no','plot_no','sector_id','block_id','sub_block_id')->with([
+        'sector:id,name',
+        'block:id,name',
+        'subBlock:id,name',
+    ])->withExists(['attachment as has_attachment_files' => function ($attachment) {
+        $attachment->where(function ($files) {
+            foreach (['property_document', 'noting_file', 'cnic_front', 'alternate_allotment', 'adjacent_area_allotment',
+                'allotment_order', 'decision_courts', 'decision_allotment_committee',
+                'decision_mda_board', 'decision_revising_authority'] as $field) {
+                $files->orWhere(function ($file) use ($field) {
+                    $file->whereNotNull($field)->whereRaw('TRIM(' . $field . ") <> ''");
+                });
+            }
+        });
+    }])->orderByDesc('has_attachment_files');
 
     // Only attached-file properties, unless opened from the dashboard
 if (!$request->boolean('all')) {
@@ -1256,8 +1266,42 @@ if (!$request->boolean('all')) {
         );
     }
 
+    if ($request->has('draw')) {
+        $v = $request->validate([
+            'draw'=>'required|integer|min:0', 'start'=>'nullable|integer|min:0',
+            'length'=>'nullable|integer|min:1|max:100', 'search.value'=>'nullable|string|max:255',
+            'order.0.column'=>'nullable|integer|min:0|max:7', 'order.0.dir'=>'nullable|in:asc,desc',
+        ]);
+        $total = (clone $query)->count();
+        $term = trim($request->input('search.value', '') ?? '');
+        if ($term !== '') $query->where(function ($q) use ($term) {
+            $like = '%' . $term . '%';
+            $q->where('applicant_name','like',$like)->orWhere('application_no','like',$like)->orWhere('plot_no','like',$like);
+            foreach (['sector','block','subBlock'] as $relation) $q->orWhereHas($relation, fn ($r) => $r->where('name','like',$like));
+        });
+        $filtered = $term === '' ? $total : (clone $query)->count();
+        $column = (int) $request->input('order.0.column', 3);
+        $direction = $request->input('order.0.dir', 'asc');
+        if ($column === 3) {
+            $query->orderByRaw("CASE WHEN plot_no IS NULL OR TRIM(plot_no) = '' THEN 1 ELSE 0 END")
+                ->orderByRaw('CAST(plot_no AS UNSIGNED) ' . $direction)->orderBy('plot_no',$direction);
+        } elseif (in_array($column,[1,2],true)) $query->orderBy($column===1?'applicant_name':'application_no',$direction);
+        elseif (in_array($column,[4,5,6],true)) {
+            [$table,$foreign] = [4=>['sectors','sector_id'],5=>['blocks','block_id'],6=>['sub_blocks','sub_block_id']][$column];
+            $query->orderBy(DB::table($table)->select('name')->whereColumn($table.'.id','properties.'.$foreign)->limit(1),$direction);
+        }
+        $offset = (int) ($v['start'] ?? 0);
+        $rows = $query->orderBy('id')->skip($offset)->take((int) ($v['length'] ?? 25))->get()->values()->map(fn ($p,$i)=>[
+            'number'=>$offset+$i+1, 'applicant'=>$p->applicant_name??'N/A', 'application'=>$p->application_no??'N/A',
+            'plot'=>$p->plot_no??'N/A','sector'=>$p->sector->name??'N/A','block'=>$p->block->name??'N/A',
+            'sub_block'=>$p->subBlock->name??'N/A','has_files'=>(bool)$p->has_attachment_files,
+            'url'=>$p->has_attachment_files?route('formDetail',$p->id):null,
+        ]);
+        return response()->json(['draw'=>(int)$v['draw'],'recordsTotal'=>$total,'recordsFiltered'=>$filtered,'data'=>$rows]);
+    }
+
     // Get Properties
-    $data = $query->get();
+    $data = collect();
 
     // Dropdown Data
     $sectors = Sector::orderBy('name')->get();

@@ -87,6 +87,8 @@
             height: 32px;
         }
 
+        .view-detail-disabled { display:inline-block; color:#a5afbb; opacity:.6; cursor:not-allowed; }
+        .view-detail-disabled .fa-eye { color:inherit; font-size:18px; }
     </style>
 
 
@@ -245,93 +247,7 @@
 
                                     <tbody>
 
-                                        @foreach($data as $dat)
 
-                                            <tr>
-
-                                                {{-- =================================================
-                                                    SERIAL
-                                                ================================================== --}}
-
-                                                <td>
-                                                    {{ $loop->iteration }}
-                                                </td>
-
-
-                                                {{-- =================================================
-                                                    APPLICANT NAME
-                                                ================================================== --}}
-
-                                                <td>
-                                                    {{ $dat->applicant_name ?? 'N/A' }}
-                                                </td>
-
-
-                                                {{-- =================================================
-                                                    APPLICATION NO
-                                                ================================================== --}}
-
-                                                <td>
-                                                    {{ $dat->application_no ?? 'N/A' }}
-                                                </td>
-
-
-                                                {{-- =================================================
-                                                    PLOT NO
-                                                ================================================== --}}
-
-                                                <td>
-                                                    {{ $dat->plot_no ?? 'N/A' }}
-                                                </td>
-
-
-                                                {{-- =================================================
-                                                    SECTOR
-                                                ================================================== --}}
-
-                                                <td>
-                                                    {{ $dat->sector->name ?? 'N/A' }}
-                                                </td>
-
-
-                                                {{-- =================================================
-                                                    BLOCK
-                                                ================================================== --}}
-
-                                                <td>
-                                                    {{ $dat->block->name ?? 'N/A' }}
-                                                </td>
-
-
-                                                {{-- =================================================
-                                                    SUB BLOCK
-                                                ================================================== --}}
-
-                                                <td>
-                                                    {{ $dat->subBlock->name ?? 'N/A' }}
-                                                </td>
-
-
-                                                {{-- =================================================
-                                                    VIEW DETAIL ONLY
-                                                ================================================== --}}
-
-                                                <td>
-
-                                                    <a href="{{ route('formDetail', $dat->id) }}"
-                                                       data-toggle="tooltip"
-                                                       data-placement="top"
-                                                       title="View Detail">
-
-                                                        <i class="fa fa-eye text-info view-detail-icon"></i>
-
-                                                    </a>
-
-                                                </td>
-
-                                            </tr>
-
-                                        @endforeach
 
                                     </tbody>
 
@@ -566,115 +482,23 @@
             |--------------------------------------------------------------------------
             */
 
-            const table = $("#example1").DataTable({
-
-                responsive: true,
-
-                lengthChange: true,
-
-                autoWidth: false,
-
-                pageLength: 25,
-
-
-                /*
-                |--------------------------------------------------------------------------
-                | Default Sort
-                |--------------------------------------------------------------------------
-                |
-                | Column 3 = Plot No
-                |--------------------------------------------------------------------------
-                */
-
-                order: [
-                    [3, 'asc']
+            const safe = $.fn.dataTable.render.text();
+            const table = $('#example1').DataTable({
+                processing:true, serverSide:true, responsive:true, autoWidth:false,
+                pageLength:25, lengthMenu:[10,25,50,100], searchDelay:400,
+                order:[[3,'asc']],
+                ajax:{url:window.location.href,type:'GET'},
+                columns:[
+                    {data:'number',orderable:false,searchable:false},
+                    {data:'applicant',render:safe},{data:'application',render:safe},{data:'plot',render:safe},
+                    {data:'sector',render:safe},{data:'block',render:safe},{data:'sub_block',render:safe},
+                    {data:null,orderable:false,searchable:false,render:function(data,type,row){
+                        if (!row.has_files) return '<span class="view-detail-disabled" aria-disabled="true" title="No attachment files available"><i class="fa fa-eye" aria-hidden="true"></i></span>';
+                        return $('<a>').attr({href:row.url,title:'View Detail','aria-label':'View Detail'}).append('<i class="fa fa-eye text-info view-detail-icon"></i>')[0].outerHTML;
+                    }}
                 ],
-
-
-                columnDefs: [
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Serial Number
-                    |--------------------------------------------------------------------------
-                    */
-
-                    {
-
-                        targets: 0,
-
-                        orderable: false,
-
-                        searchable: false
-
-                    },
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Plot No
-                    |--------------------------------------------------------------------------
-                    */
-
-                    {
-
-                        targets: 3,
-
-                        type: 'plot-natural'
-
-                    },
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Action
-                    |--------------------------------------------------------------------------
-                    */
-
-                    {
-
-                        targets: 7,
-
-                        orderable: false,
-
-                        searchable: false
-
-                    }
-
-                ],
-
-
-                language: {
-
-                    search: "Search:",
-
-                    searchPlaceholder:
-                        "Search properties...",
-
-                    emptyTable:
-                        "No properties found."
-
-                }
-
+                language:{search:'Search:',searchPlaceholder:'Search properties...',emptyTable:'No properties found.'}
             });
-
-            function renumberRows() {
-                let i = 1;
-                table.cells(null, 0, { search: 'applied', order: 'applied' }).every(function () {
-                    this.data(i++);
-                });
-            }
-
-            table.on('order.dt search.dt', renumberRows);
-            renumberRows();
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Tooltip
-            |--------------------------------------------------------------------------
-            */
 
             $('[data-toggle="tooltip"]').tooltip();
 

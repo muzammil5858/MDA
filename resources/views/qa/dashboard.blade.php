@@ -433,8 +433,11 @@
         .sheet__card { display: flex; flex-direction: column; width: min(580px, 100%); max-height: 80vh; background: var(--surface); border-radius: var(--radius-lg); box-shadow: 0 24px 64px rgba(16, 34, 47, .3); overflow: hidden; }
         .sheet__head, .sheet__foot { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1.1rem; background: var(--surface-alt); }
         .sheet__card .ui-input { margin: .75rem 1.1rem 0; }
-        .sheet__choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; padding: .75rem 1.1rem; overflow-y: auto; }
+        .sheet__choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: .5rem; padding: .75rem 1.1rem; overflow-y: auto; }
         .sheet__choices label { display: flex; align-items: center; gap: .5rem; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 10px; font-size: .82rem; cursor: pointer; }
+        .sheet__choices label { min-width:0; height:auto; }
+        .sheet__choices label input[type="checkbox"] { flex:0 0 auto; }
+        .sheet__choices label span { flex:1 1 0; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; word-break:break-word; line-height:1.45; }
         .sheet__choices label[hidden] { display: none !important; }
         .sheet__error { padding: 0 1.1rem; color: var(--rose); font-size: .82rem; }
         .sheet__error:empty { display: none; }
@@ -480,8 +483,8 @@
         }
 
         /* Overview reference: Sapphire and champagne palette, white cards and cool gray canvas. */
-        body { background: #f4f6f9; }
-        .dash { --ink:#111c30; --ink-soft:#4b566b; --ink-mute:#778397; --canvas:#f4f6f9; --surface:#fff; --surface-alt:#f4f6f9; --line:#dce1ea; --line-soft:#e9edf4; --teal:#1f4280; --teal-deep:#173465; --teal-wash:#e3e9f5; --indigo:#6e8fb8; --indigo-wash:#e8eef6; --amber:#b7945a; --amber-wash:#f6f0e6; --rose:#8996a9; --slate:#9aa1ad; --radius-lg:10px; --radius-md:8px; --shadow:none; font-family:'Plus Jakarta Sans',system-ui,sans-serif; font-size:13.5px; max-width:1640px; }
+        body { background: #f1f5fa; }
+        .dash { --ink:#14263f; --ink-soft:#52657c; --ink-mute:#7c8da2; --canvas:#f1f5fa; --surface:#fff; --surface-alt:#f1f5fa; --line:#dbe5ef; --line-soft:#edf2f7; --teal:#234b82; --teal-deep:#193b68; --teal-wash:#e8eff9; --indigo:#789bc0; --indigo-wash:#edf3fa; --amber:#b7955c; --amber-wash:#faf4e8; --rose:#8996a9; --slate:#9aa1ad; --radius-lg:10px; --radius-md:8px; --shadow:none; font-family:'Plus Jakarta Sans',system-ui,sans-serif; font-size:13.5px; max-width:1640px; }
         .overview-welcome { background:white; border:1px solid var(--line); border-left:4px solid var(--teal); border-radius:8px; padding:16px 20px; margin-bottom:20px; }
         .overview-welcome h2 { font-size:17px; font-weight:700; margin-bottom:4px; }
         .overview-welcome p { color:var(--ink-soft); font-size:12px; }
@@ -496,7 +499,7 @@
         .overview-section h2 { font-size:18px; font-weight:700; margin-bottom:4px; }
         .overview-section p { color:var(--ink-soft); font-size:12px; }
         .overview-summary-card { border:1px solid var(--line); border-radius:8px; padding:18px; background:#fff; }
-        .overview-strip { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); background:var(--canvas); border-radius:8px; padding:8px 0; }
+        .overview-strip { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); background:var(--canvas); border-radius:8px; padding:8px 0; }
         .overview-strip button { display:flex; flex-direction:column; align-items:flex-start; gap:3px; background:none; border:0; border-right:1px solid var(--line); padding:8px 20px; text-align:left; color:var(--ink); cursor:pointer; }
         .overview-strip button:last-child { border-right:0; }
         .overview-strip button:hover { background:var(--teal-wash); }
@@ -531,7 +534,7 @@
         @media(max-width:1100px) { .overview-strip { grid-template-columns:repeat(3,minmax(0,1fr)); } .overview-strip button { border-right:0; } .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
         @media(max-width:600px) { .overview-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } .overview-strip button { padding:12px; } .overview-strip strong { font-size:21px; } .overview-summary-card { padding:12px; } .overview-meta { padding:16px 10px 3px; gap:16px 24px; } .kpi-grid,.kpi-grid--pair { grid-template-columns:minmax(0,1fr); } .hero { align-items:flex-start; } .kpi { padding:16px; } }
         /* Dashboard shell uses the same sapphire palette as its cards. */
-        .content-wrapper { background:#f4f6f9; }
+        .content-wrapper { background:#f1f5fa; }
         .main-header.navbar { background:#fff; border-bottom:1px solid #dce1ea; }
         .select2-container--default .select2-selection--single { height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; display: flex; align-items: center; }
         .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 34px; font-size: 13px; color: #0f172a; padding-left: 10px; }
@@ -541,6 +544,116 @@
         #emptyDocPanel .data-table td { padding: 10px 16px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; text-align: left; font-size: 13px; }
         #emptyDocPanel .data-table thead th { background: #f8fafc; font-weight: 700; color: #1e293b; }
         #emptyDocPanel .data-table tbody tr:hover { background: #f8fafc; }
+        #reviewModal .review-table-tools,#reviewModal .review-table-footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:10px 0 16px; }
+        #reviewModal .dataTables_filter label,#reviewModal .dataTables_length label { display:flex; gap:9px; align-items:center; margin:0; font-size:12px; color:#4b566b; }
+        #reviewModal .dataTables_filter input,#reviewModal .dataTables_length select { border:1px solid #dce1ea; border-radius:8px; padding:8px 10px; background:#fff; color:#111c30; max-width:100%; }
+        #reviewModal .dataTables_filter input { width:250px; }
+        #reviewModal .dataTables_info { color:#64748b; font-size:12px; }
+        #reviewModal .dataTables_paginate { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
+        #reviewModal .paginate_button { display:inline-block; padding:7px 11px; border:1px solid #dce1ea; border-radius:7px; color:#1f4280; cursor:pointer; font-size:12px; margin:2px; }
+        #reviewModal .paginate_button.current { background:#1f4280; color:white; border-color:#1f4280; }
+        #reviewModal .paginate_button.disabled { opacity:.45; cursor:default; }
+        #reviewModal .dataTables_processing { padding:10px; background:#e3e9f5; border-radius:8px; color:#1f4280; }
+        #reviewDetailTable th.sorting { cursor:pointer; }
+        #reviewDetailTable th.sorting::after { content:' ↕'; color:#8996a9; font-size:11px; }
+        #entryCorrectionFilters label { margin:0; }
+        @media(max-width:600px) { #entryCorrectionFilters,#entryCorrectionFilters label { width:100%; } #entryCorrectionFilters input { width:100%; min-width:0; } #reviewModal .dataTables_filter,#reviewModal .dataTables_filter label { width:100%; } #reviewModal .dataTables_filter input { width:100%; min-width:0; } }
+        #reviewModal.dashboard-review-modal { position:fixed; inset:0; z-index:100050; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(15,23,42,.5); font-family:'Plus Jakarta Sans',system-ui,sans-serif; color:var(--ink); }
+        #reviewModal.dashboard-review-modal[hidden] { display:none !important; }
+        #reviewModal .modal-dialog { width:min(1440px,96vw); max-width:none; height:auto; max-height:92vh; margin:0; pointer-events:auto; }
+        #reviewModal .modal-content { max-height:92vh; border:1px solid #dce1ea; overflow:hidden; box-shadow:0 20px 60px #0f172a33; }
+        #reviewModal .modal-header { background:#193b70; color:white; flex-shrink:0; }
+        #reviewModal .modal-body { overflow:auto; }
+        #reviewModal .modal-title { font-size:18px; }
+        #reviewModal .btn-close { background:none; color:white; opacity:1; width:30px; height:30px; border:0; }
+        #reviewModal .btn-close::before { content:'×'; font-size:25px; line-height:1; }
+        @media(max-width:600px) { #reviewModal.dashboard-review-modal { padding:10px; } #reviewModal .modal-dialog { width:100%; } }
+        /* Subtle sapphire / champagne refresh. */
+        .overview-welcome { background:linear-gradient(110deg,#ffffff 45%,#edf3fb); border-left-color:var(--amber); box-shadow:0 3px 14px rgba(25,59,104,.035); }
+        .overview-summary-card,.panel,.chart-card { box-shadow:0 3px 15px rgba(25,59,104,.035); }
+        .overview-strip { background:#f0f4fa; }
+        .overview-strip strong { color:var(--teal-deep); }
+        .overview-strip button:last-child strong { color:#96743e; }
+        .overview-strip button:hover { background:#e6eef9; }
+        .kpi { border-top:3px solid #527bad; background:linear-gradient(180deg,#fdfefe,#fff); }
+        .kpi--indigo { border-top-color:#8aa8ca; }
+        .kpi--amber { border-top-color:#b7955c; }
+        .kpi--slate { border-top-color:#8399af; }
+        .kpi--amber .kpi__icon { color:#8a6a36; background:#faf1df; }
+        .kpi--indigo .kpi__icon { color:#466b98; background:#edf3fb; }
+        .kpi__value { color:var(--teal-deep); }
+        .panel__head,.chart-card__head { background:linear-gradient(100deg,#fff 45%,#f3f6fb); }
+        .table thead th { background:#eaf0f8; color:#23456f; }
+        .table tbody tr:hover td { background:#f3f7fc; }
+        .badge--info { background:#e6eef9; color:#2b5283; }
+        .ui-btn--solid:hover { background:#193b68; border-color:#193b68; }
+        /* Stronger sapphire and champagne treatment. */
+        .overview-welcome { position:relative; background:linear-gradient(110deg,#193b68,#28558c); color:#fff; border:1px solid #2e598d; border-left:4px solid #d0ae75; box-shadow:0 8px 24px rgba(25,59,104,.13); padding:20px 24px; border-radius:12px; }
+        .overview-welcome h2 { color:#fff; font-size:19px; }
+        .overview-welcome p { color:#d8e5f4; }
+        .hero__title { color:#193b68; }
+        .hero__date { padding:8px 12px; background:#fff; border:1px solid #dbe5ef; border-radius:8px; color:#52657c; }
+        .dash > .tabs { background:#e5edf7; border:1px solid #d8e3f0; border-radius:11px; padding:5px; gap:5px; width:fit-content; max-width:100%; }
+        .tabs__btn { padding:9px 20px; border:0; border-radius:7px; color:#536c89; font-weight:650; }
+        .tabs__btn[aria-selected="true"] { background:#234b82; color:#fff; border:0; box-shadow:0 3px 8px #234b8226; }
+        .tabs__btn:hover:not([aria-selected="true"]) { background:#f6f9fd; }
+        .overview-summary-card { border-radius:12px; border-color:#d3dfed; padding:16px; background:#fff; }
+        .overview-strip { gap:10px; background:none; padding:0; }
+        .overview-strip button { border:1px solid #dce6f2; border-radius:10px; padding:16px 18px; background:#edf3fb; transition:background .15s,border-color .15s; }
+        .overview-strip button:last-child { border-right:1px solid #eadfc9; background:#faf5eb; }
+        .overview-strip button:hover { background:#e3edf9; border-color:#adc3df; }
+        .overview-strip button:last-child:hover { background:#f5ead6; border-color:#ceb17e; }
+        .overview-strip strong { font-size:27px; }
+        .overview-meta { padding:20px 4px 4px; gap:18px 42px; }
+        .overview-section h2 { display:flex; align-items:center; gap:10px; }
+        .overview-section h2::before { content:''; width:4px; height:19px; border-radius:3px; background:#b7955c; flex-shrink:0; }
+        .kpi { border-radius:10px; padding:12px 14px; gap:3px; border-top-width:3px; box-shadow:0 4px 16px #193b6808; }
+        .kpi--teal { background:linear-gradient(135deg,#fff 55%,#edf3fc); }
+        .kpi--indigo { background:linear-gradient(135deg,#fff 55%,#eff4fb); }
+        .kpi--amber { background:linear-gradient(135deg,#fff 55%,#fbf6ec); }
+        .kpi--slate { background:linear-gradient(135deg,#fff 55%,#edf2f7); }
+        .kpi__icon { width:27px; height:27px; font-size:13px; border:1px solid #d7e4f3; }
+        .kpi__value { font-size:25px; margin:3px 0; }
+        .kpi__title { font-size:11px; }
+        .kpi__caption { font-size:10px; line-height:1.4; }
+        .kpi__head { gap:7px; }
+        .kpi__stats { margin-top:3px; gap:4px; }
+        .kpi__stat { padding:2px 7px; font-size:10px; }
+        .kpi__stat b { font-size:10px; }
+        .kpi__actions { padding-top:5px; }
+        .kpi__link { background:#edf3fb; color:#234b82; border:1px solid #dae5f3; padding:3px 8px; font-size:10px; font-weight:650; }
+        .kpi--amber .kpi__link { background:#faf3e6; border-color:#eadfc9; color:#8a6a36; }
+        .kpi:hover { border-color:#9eb9d9; box-shadow:0 7px 20px #193b6810; }
+        .panel,.chart-card { border-radius:12px; border-color:#d6e1ee; }
+        .panel__head,.chart-card__head { background:#edf3fa; border-bottom-color:#dae5f1; }
+        .panel__title,.chart-card__title { color:#23456f; }
+        .chart-card .title-icon { background:#fff; border:1px solid #d5e1f0; }
+        @media(max-width:600px) { .overview-welcome { padding:17px 18px; } .overview-strip { gap:8px; } .overview-strip button { padding:13px 11px; } .overview-strip strong { font-size:23px; } .dash > .tabs { width:100%; } .tabs__btn { flex:1; padding:9px 10px; } .kpi { padding:11px 12px; } }
+        @media(prefers-reduced-motion:reduce) { .overview-strip button { transition:none; } }
+        .verification-intro { display:flex; align-items:center; gap:9px; margin:7px 0 4px; }
+        .verification-emblem { display:grid; place-items:center; width:34px; height:34px; flex-shrink:0; border-radius:9px; background:#f5ead5; border:1px solid #e6d4af; color:#95713a; font-size:18px; }
+        .verification-intro strong { display:block; color:#23456f; font-size:14px; font-weight:750; line-height:1.3; }
+        .verification-intro div > span { display:block; color:#7c8da2; font-size:9px; margin-top:2px; }
+        .kpi--verification .kpi__caption { line-height:1.6; max-width:32ch; }
+        .kpi--verification .kpi__actions { padding-top:6px; gap:5px; }
+        .server-quick-search { margin-left:auto; display:flex; align-items:center; gap:8px; max-width:100%; }
+        .server-quick-search .ui-input { width:230px; min-width:0; background:white; }
+        @media(max-width:600px) { .server-quick-search { flex-wrap:wrap; } .server-quick-search .ui-input { width:190px; max-width:65vw; } }
+        /* Scanning: low-profile folder stacks in the existing sapphire / gold palette. */
+        .kpi-grid--pair { padding-top:12px; gap:18px; }
+        .scan-stack { position:relative; isolation:isolate; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:14px 18px; background:#234b82; color:white; border-radius:14px; min-width:0; box-shadow:0 6px 16px #193b6812; }
+        .scan-stack::before,.scan-stack::after { content:''; position:absolute; border-radius:12px 12px 0 0; pointer-events:none; z-index:-1; }
+        .scan-stack::before { left:14px; right:14px; top:-6px; height:12px; background:#789bc0; }
+        .scan-stack::after { left:28px; right:28px; top:-12px; height:8px; background:#c6d8ed; z-index:-2; }
+        .scan-stack__content { min-width:0; }
+        .scan-stack h3 { color:#e7eff9; font-size:12px; font-weight:600; margin:0 0 3px; }
+        .scan-stack__value { display:block; font-size:29px; line-height:1.1; font-weight:750; color:white; overflow-wrap:anywhere; }
+        .scan-stack__stats { display:flex; flex-wrap:wrap; gap:12px; margin-top:6px; font-size:10px; color:#d1def0; }
+        .scan-stack__stats b { color:#fff; margin-left:3px; font-weight:700; }
+        .scan-stack__action { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:9px 13px; border:1px solid #d4b981; border-radius:24px; background:#e2cca1; color:#263d59; font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0; }
+        .scan-stack__action:hover { background:#ecdbb9; }
+        @media(max-width:600px) { .kpi-grid--pair { gap:24px; } .scan-stack { padding:12px 14px; gap:10px; } .scan-stack__action { padding:8px 10px; font-size:10px; } .scan-stack__value { font-size:26px; } }
+        @media(max-width:350px) { .scan-stack { flex-wrap:wrap; } }
     </style>
 
     <div class="dash">
@@ -562,14 +675,13 @@
                 <div class="overview-strip">
                     <button type="button" data-overview-action="sector-detail"><strong>{{ number_format($totalProperties) }}</strong><span>Registered properties</span></button>
                     <button type="button" data-overview-action="server-all"><strong data-bind="filesTotal">{{ number_format($serverFilesCount) }}</strong><span>Files on server</span></button>
-                    <button type="button" data-overview-action="uploaded"><strong>{{ number_format($filesUploadedCount) }}</strong><span>Files uploaded</span></button>
                     <button type="button" data-overview-action="remaining"><strong>{{ number_format($filesRemainingCount) }}</strong><span>Files remaining</span></button>
                     <button type="button" data-overview-action="entries"><strong data-bind="entryTotal">—</strong><span>Total entries</span></button>
                 </div>
                 <div class="overview-meta"><div><span>Authority</span>Mirpur Development Authority</div><div><span>Location</span>Mirpur, AJK</div><div><span>Sectors</span>{{ count($sectorSummary) }}</div></div>
             </div>
         </section>
-        <div class="overview-section" id="overviewWorkload" data-tab-only="overview"><h2>Records and progress</h2><p>Scanning activity, completed entries and data quality.</p></div>
+        <div class="overview-section" id="overviewWorkload" data-tab-only="overview"><h2>Records and progress</h2><p>Scanning activity, completed entries and data verification.</p></div>
         <section class="kpi-grid" id="kpiGrid" aria-live="polite"></section>
 
         {{-- ================= FILES ON SERVER ================= --}}
@@ -599,7 +711,10 @@
                     <button type="button" id="serverRoot" class="ui-btn ui-btn--sm">All folders</button>
                     <button type="button" id="serverParent" class="ui-btn ui-btn--sm" hidden>Back</button>
                     <strong id="serverPath"></strong>
-                    <span id="serverSummary" class="path-bar__summary"></span>
+                    <div class="server-quick-search">
+                        <button type="button" id="serverSearchToggle" class="ui-btn ui-btn--sm" aria-label="Search any folder" aria-expanded="false" aria-controls="serverSearch"><i class="bi bi-search" aria-hidden="true"></i></button>
+                        <input id="serverSearch" class="ui-input" type="search" maxlength="255" placeholder="Search any folder" aria-label="Search any folder" hidden>
+                    </div>
                 </div>
                 <p id="serverError" class="field-error" role="alert"></p>
                 <div class="table-wrap">
@@ -696,10 +811,13 @@
         <section id="entryPanel" class="panel" data-panel hidden>
             <div class="panel__head">
                 <h2 class="panel__title"><span class="title-icon title-icon--amber"><i class="bi bi-calendar-check-fill"></i></span>Entry creation by date</h2>
-                <div class="panel__tools">
-                    <label for="entryDateSelect" class="toolbar__info">Show</label>
-                    <select id="entryDateSelect" class="ui-select"></select>
-                </div>
+                <form id="entryCorrectionFilters" class="panel__tools" style="align-items:end;flex-wrap:wrap;">
+                    <label class="toolbar__info" for="entryCorrectionStart">From<input type="date" id="entryCorrectionStart" class="ui-input" style="display:block;"></label>
+                    <label class="toolbar__info" for="entryCorrectionEnd">To<input type="date" id="entryCorrectionEnd" class="ui-input" style="display:block;"></label>
+                    <label class="toolbar__info" for="entryCorrectionSearch">Search<input type="search" id="entryCorrectionSearch" class="ui-input" maxlength="255" placeholder="User, applicant, plot, sector…" style="display:block;"></label>
+                    <button type="submit" class="ui-btn ui-btn--solid">Apply</button>
+                    <button type="button" id="entryCorrectionReset" class="ui-btn">Reset</button>
+                </form>
             </div>
             <div class="panel__body">
                 <div id="entryBody"></div>
@@ -846,7 +964,7 @@
         </section>
 
         {{-- ================= DATA REVIEW DETAIL MODAL ================= --}}
-        <div class="modal fade" id="reviewModal" tabindex="-1" aria-hidden="true">
+        <div class="dashboard-review-modal" id="reviewModal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle" aria-hidden="true" hidden>
             <div class="modal-dialog modal-xl modal-dialog-scrollable">
                 <div class="modal-content" style="border-radius:16px;">
                     <div class="modal-header modal-header--brand">
@@ -855,9 +973,9 @@
                     </div>
                     <div class="modal-body">
                         <div class="table-wrap">
-                            <table class="table table--lg">
+                            <table id="reviewDetailTable" class="table table--lg" style="width:100%;">
                                 <thead>
-                                    <tr><th>#</th><th>Applicant name</th><th>Application no</th><th>Plot no</th><th>Sector</th><th>Block</th><th>Status</th><th>Checked by</th><th>Action</th></tr>
+                                    <tr><th>#</th><th>Applicant name</th><th>Application no</th><th>Plot no</th><th>Sector</th><th>Block</th><th>Action</th></tr>
                                 </thead>
                                 <tbody id="reviewDetailBody"></tbody>
                             </table>
@@ -871,6 +989,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <script src="{{ asset('plugins/select2/js/select2.full.min.js') }}"></script>
+    <script src="{{ asset('plugins/datatables/jquery.dataTables.min.js') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     @php
@@ -997,7 +1116,7 @@
         /* =====================================================
            3. CHART SETUP
         ===================================================== */
-        const COLORS = { teal: '#1F4280', amber: '#B7945A', indigo: '#6E8FB8', rose: '#8996A9', sky: '#8BA8CA', green: '#71899A', slate: '#9AA1AD' };
+        const COLORS = { teal: '#234B82', amber: '#B7955C', indigo: '#789BC0', rose: '#9A8990', sky: '#9BB6D4', green: '#7B9690', slate: '#A0ADBD' };
         const CATEGORY_COLORS = { House: COLORS.teal, Commercial: COLORS.amber, Plot: COLORS.indigo };
         const seriesColors = size => Array.from({ length: size }, (_, i) => Object.values(COLORS)[i % 7]);
 
@@ -1185,7 +1304,7 @@
 
         /* Expand / collapse block rows (sector tables) */
         document.addEventListener('click', event => {
-            if (event.target.closest('a')) return;
+            if (event.target.closest('a,button')) return;
             const row = event.target.closest('[data-toggle-blocks]');
             if (!row) return;
             const open = row.classList.toggle('is-open');
@@ -1198,6 +1317,8 @@
         const serverFiles = (() => {
             const body = $('#serverBody');
             const sectorSelect = $('#serverSector');
+            const searchInput = $('#serverSearch');
+            let searchTimer, pendingRequest;
             const errorEl = $('#serverError');
             const sheet = $('#sectorSheet');
             const choices = $('#sheetChoices');
@@ -1249,7 +1370,6 @@
                 filter.setCount('yesterday', res.yesterday_files);
 
                 $('#serverPath').textContent = res.display_path;
-                $('#serverSummary').textContent = `${nf(res.filtered_files)} matching files in ${nf(res.total)} items in this folder`;
                 $('#serverParent').hidden = state.parent === null;
 
                 body.innerHTML = res.data.length
@@ -1270,12 +1390,17 @@
                 if (start) params.set('start', start);
                 if (end) params.set('end', end);
                 if (sectorSelect.value) params.set('sector', sectorSelect.value);
+                if (searchInput.value.trim()) params.set('search', searchInput.value.trim());
+                if (pendingRequest) pendingRequest.abort();
+                pendingRequest = new AbortController();
 
                 try {
-                    const res = await getJson(`${D.routes.serverFiles}?${params}`);
+                    const response = await fetch(`${D.routes.serverFiles}?${params}`, {signal:pendingRequest.signal, headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+                    if (!response.ok) throw new Error('Server files request failed');
+                    const res = await response.json();
                     if (request === state.request) applyResponse(res);
                 } catch (error) {
-                    if (request !== state.request) return;
+                    if (request !== state.request || error.name === 'AbortError') return;
                     errorEl.textContent = 'Unable to load server files. Check your connection and try again.';
                     body.innerHTML = emptyRow(7, 'Server files could not be loaded.', 'state-msg--error');
                     $('#serverPager').innerHTML = '';
@@ -1284,14 +1409,32 @@
                 }
             }
 
+            $('#serverSearchToggle').addEventListener('click', () => {
+                const open = searchInput.hidden;
+                searchInput.hidden = !open;
+                $('#serverSearchToggle').setAttribute('aria-expanded', String(open));
+                if (open) searchInput.focus();
+                else if (searchInput.value) { searchInput.value = ''; clearTimeout(searchTimer); load(1); }
+            });
+            searchInput.addEventListener('input', () => {
+                clearTimeout(searchTimer);
+                ++state.request;
+                if (pendingRequest) pendingRequest.abort();
+                searchTimer = setTimeout(() => { state.path = ''; load(1); }, 350);
+            });
+            searchInput.addEventListener('keydown', event => {
+                if (event.key === 'Enter') { event.preventDefault(); clearTimeout(searchTimer); state.path = ''; load(1); }
+                if (event.key === 'Escape') { searchInput.value = ''; searchInput.hidden = true; $('#serverSearchToggle').setAttribute('aria-expanded','false'); clearTimeout(searchTimer); load(1); }
+            });
             /* Folder navigation */
             body.addEventListener('click', event => {
                 const target = event.target.closest('[data-server-path]');
                 if (!target) return;
+                clearTimeout(searchTimer); searchInput.value = '';
                 state.path = target.dataset.serverPath;
                 load(1);
             });
-            $('#serverRoot').addEventListener('click', () => { state.path = ''; load(1); });
+            $('#serverRoot').addEventListener('click', () => { clearTimeout(searchTimer); searchInput.value = ''; state.path = ''; load(1); });
             $('#serverParent').addEventListener('click', () => { state.path = state.parent || ''; load(1); });
             $('#closeServerPanel').addEventListener('click', () => hidePanel(panels.server));
             if (window.jQuery && jQuery.fn.select2) {
@@ -1617,81 +1760,39 @@
            10. ENTRY CREATION (grouped by date)
         ===================================================== */
         const entryCreation = (() => {
-            const state = { groups: {}, dates: [], selected: 'last5', page: 1 };
-            const body = $('#entryBody');
-            const pager = $('#entryPager');
-            const select = $('#entryDateSelect');
-            const PAGE_SIZE = 10;
-
-            function renderSelect() {
-                const options = [`<option value="last5">Last 5 dates</option>`]
-                    .concat(state.dates.map(d => `<option value="${esc(d)}">${esc(d)} (${state.groups[d].length})</option>`));
-                select.innerHTML = options.join('');
-                select.value = state.selected;
-            }
-
-            function render() {
-                const dates = state.selected === 'last5' ? state.dates.slice(0, 5) : [state.selected];
-                const rows = dates.flatMap(date => (state.groups[date] || []).map(row => ({ date, row })));
-                if (!rows.length) { body.innerHTML = '<p class="state-msg">No records found</p>'; pager.innerHTML = ''; return; }
-
-                const lastPage = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-                state.page = Math.min(state.page, lastPage);
-                const offset = (state.page - 1) * PAGE_SIZE;
-                const groups = {};
-                rows.slice(offset, offset + PAGE_SIZE).forEach(({ date, row }, index) => {
-                    (groups[date] ||= []).push({ ...row, number: offset + index + 1 });
-                });
-
-                renderPager(pager, { current_page: state.page, last_page: lastPage }, page => { state.page = page; render(); scrollToEl(panels.entry); });
-
-                body.innerHTML = Object.keys(groups).map(date => `
-                    <div class="date-group">
-                        <div class="date-group__head">
-                            <span><i class="bi bi-calendar3"></i> ${esc(date)}</span>
-                            <button type="button" class="date-group__toggle" aria-label="Show or hide ${esc(date)}"><i class="bi bi-chevron-up"></i></button>
-                        </div>
-                        <div class="table-wrap" data-date-table>
-                            <table class="table table--md">
-                                <thead><tr><th>#</th><th>User</th><th>Applicant name</th><th>Plot no</th><th>Sector</th><th>Block</th><th>Sub block</th><th>Action</th></tr></thead>
-                                <tbody>
-                                    ${groups[date].map(r => `
-                                    <tr>
-                                        <td>${r.number}</td><td>${esc(r.user_name)}</td><td>${esc(r.applicant_name)}</td><td>${esc(r.plot_no)}</td>
-                                        <td>${esc(r.sector)}</td><td>${esc(r.block)}</td><td>${esc(r.sub_block)}</td><td>${viewLink(r.detail_url)}</td>
-                                    </tr>`).join('')}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>`).join('');
-            }
-
-            async function load() {
-                body.innerHTML = '<p class="state-msg">Loading...</p>';
-                pager.innerHTML = '';
+            const body = $('#entryBody'), pager = $('#entryPager');
+            let requestId = 0;
+            async function load(page = 1) {
+                const current = ++requestId;
+                const start = $('#entryCorrectionStart').value, end = $('#entryCorrectionEnd').value;
+                if (start && end && end < start) {
+                    body.innerHTML = '<p class="state-msg state-msg--error">To date must be on or after From date.</p>';
+                    pager.innerHTML = ''; return;
+                }
+                body.innerHTML = '<p class="state-msg">Loading...</p>'; pager.innerHTML = '';
+                const params = new URLSearchParams({page, search: $('#entryCorrectionSearch').value.trim()});
+                if (start) params.set('start', start);
+                if (end) params.set('end', end);
                 try {
-                    const res = await getJson(D.routes.entries);
-                    state.groups = res.groups || {};
-                    state.dates = Object.keys(state.groups); // latest first (controller order)
-                    state.selected = 'last5';
-                    state.page = 1;
-                    renderSelect();
-                    render();
+                    const res = await getJson(`${D.routes.entries}?${params}`);
+                    if (current !== requestId) return;
+                    let number = (res.current_page - 1) * res.per_page;
+                    const dates = Object.keys(res.groups || {});
+                    body.innerHTML = dates.length ? dates.map(date => `
+                        <div class="date-group"><div class="date-group__head"><span><i class="bi bi-calendar3"></i> ${esc(date)}</span></div>
+                        <div class="table-wrap"><table class="table table--md">
+                            <thead><tr><th>#</th><th>User</th><th>Applicant name</th><th>Plot no</th><th>Sector</th><th>Block</th><th>Updated date</th><th>Action</th></tr></thead>
+                            <tbody>${res.groups[date].map(r => `<tr><td>${++number}</td><td>${esc(r.user_name)}</td><td>${esc(r.applicant_name)}</td><td>${esc(r.plot_no)}</td><td>${esc(r.sector)}</td><td>${esc(r.block)}</td><td>${esc(r.date)}</td><td>${viewLink(r.detail_url)}</td></tr>`).join('')}</tbody>
+                        </table></div></div>`).join('') : '<p class="state-msg">No records match these filters.</p>';
+                    renderPager(pager, res, next => load(next));
                 } catch (error) {
-                    console.error('Entry load error:', error);
-                    body.innerHTML = '<p class="state-msg state-msg--error">Data could not be loaded</p>';
+                    if (current !== requestId) return;
+                    body.innerHTML = '<p class="state-msg state-msg--error">Data could not be loaded.</p>';
                 }
             }
-
-            select.addEventListener('change', () => { state.selected = select.value; state.page = 1; render(); });
-            body.addEventListener('click', event => {
-                const toggle = event.target.closest('.date-group__toggle');
-                if (!toggle) return;
-                const table = toggle.closest('.date-group').querySelector('[data-date-table]');
-                table.hidden = !table.hidden;
-                toggle.querySelector('i').className = table.hidden ? 'bi bi-chevron-down' : 'bi bi-chevron-up';
-            });
-
+            $('#entryCorrectionFilters').addEventListener('submit', event => { event.preventDefault(); load(); });
+            $('#entryCorrectionSearch').addEventListener('input', debounce(() => load(), 400));
+            $('#entryCorrectionReset').addEventListener('click', () => { $('#entryCorrectionFilters').reset(); load(); });
             return { load };
         })();
 
@@ -1702,6 +1803,7 @@
             const sectorBody = $('#entriesSectorBody');
             const usersBody = $('#entriesUsersBody');
             let request = 0;
+            let appliedRange = {};
 
             const filter = mountRangeFilter($('#entriesFilter'), { onChange: () => load() });
 
@@ -1711,11 +1813,11 @@
                 return `
                     <tr class="row-toggle" data-toggle-blocks="${key}">
                         <td class="text-start">${esc(s.sector_name)}<i class="bi bi-chevron-right row-arrow"></i></td>
-                        <td>${badge(s.entries)}</td>
+                        <td><button type="button" class="badge badge--info" data-entry-sector="${esc(s.sector_id ?? '')}" data-entry-title="${esc(s.sector_name)} — Total entries" aria-label="View entries for ${esc(s.sector_name)}">${nf(s.entries)}</button></td>
                     </tr>` + blocks.map(b => `
                     <tr class="row-child" data-parent="${key}" hidden>
                         <td class="text-start">${esc(b.block_name)}</td>
-                        <td>${badge(b.entries)}</td>
+                        <td><button type="button" class="badge badge--info" data-entry-sector="${esc(s.sector_id ?? '')}" data-entry-block="${esc(b.block_id ?? '')}" data-entry-title="${esc(s.sector_name)} / ${esc(b.block_name)} — Total entries" aria-label="View entries for ${esc(b.block_name)}">${nf(b.entries)}</button></td>
                     </tr>`).join('');
             };
 
@@ -1792,7 +1894,8 @@
 
                     sectorBody.innerHTML = (res.sectors || []).map(sectorRows).join('') || emptyRow(2, 'No entries for these dates.');
                     usersBody.innerHTML = (res.data || []).map(userRow).join('') || emptyRow(4, 'No completed entries for these dates.');
-                    drawCharts(res);
+                    appliedRange = {...filter.values()};
+                drawCharts(res);
                 } catch (error) {
                     if (id !== request) return;
                     console.error('Entry stats error:', error);
@@ -1801,7 +1904,7 @@
                 }
             }
 
-            return { filter, load };
+            return { filter, load, range: () => ({...appliedRange}) };
         })();
 
         /* =====================================================
@@ -1810,7 +1913,40 @@
         const review = (() => {
             const body = $('#reviewBody');
             const detailBody = $('#reviewDetailBody');
-            const modal = bootstrap.Modal.getOrCreateInstance($('#reviewModal'));
+            const modalElement = $('#reviewModal');
+            const dashboardStyle = getComputedStyle($('.dash'));
+            ['--ink','--ink-soft','--ink-mute','--surface','--surface-alt','--line','--line-soft','--teal','--teal-deep','--teal-wash','--radius-lg','--radius-md'].forEach(key => modalElement.style.setProperty(key, dashboardStyle.getPropertyValue(key)));
+            document.body.appendChild(modalElement);
+            let modalPreviousFocus = null;
+            const modal = {
+                show() {
+                    modalPreviousFocus = document.activeElement;
+                    modalElement.hidden = false;
+                    modalElement.setAttribute('aria-hidden', 'false');
+                    document.body.classList.add('modal-open');
+                    modalElement.dispatchEvent(new Event('shown.bs.modal'));
+                },
+                hide() {
+                    modalElement.hidden = true;
+                    modalElement.setAttribute('aria-hidden', 'true');
+                    document.body.classList.remove('modal-open');
+                    modalElement.dispatchEvent(new Event('hidden.bs.modal'));
+                    if (modalPreviousFocus) modalPreviousFocus.focus();
+                }
+            };
+            modalElement.querySelector('[data-bs-dismiss="modal"]').addEventListener('click', () => modal.hide());
+            modalElement.addEventListener('click', event => { if (event.target === modalElement) modal.hide(); });
+            modalElement.addEventListener('keydown', event => { if (event.key === 'Escape') modal.hide(); });
+            document.addEventListener('click', event => {
+                const target = event.target.closest('#entriesSectorBody [data-entry-sector]');
+                if (!target) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const range = entryStats.range();
+                const extra = {sector_id: target.dataset.entrySector, entry_start: range.start || '', entry_end: range.end || ''};
+                if (target.hasAttribute('data-entry-block')) { extra.block_scope = 1; extra.block_id = target.dataset.entryBlock; }
+                openDetail('all', 'entries', target.dataset.entryTitle, extra);
+            }, true);
 
             const countCell = (user, type, label, value, tone) => `
                 <td><button type="button" class="badge badge--${tone}" data-uid="${esc(user.is_summary ? 'all' : user.id)}" data-type="${type}" data-title="${esc(user.name, '')} - ${label}">${nf(value)}</button></td>`;
@@ -1837,25 +1973,31 @@
                 }
             }
 
-            async function openDetail(userId, type, title) {
-                sessionStorage.setItem('dataReviewState', JSON.stringify({ userId, type, title }));
+            let detailTable = null;
+            let detailSelection = {};
+            function openDetail(userId, type, title, extra = {}) {
+                sessionStorage.setItem('dataReviewState', JSON.stringify({ userId, type, title, extra }));
+                detailSelection = {user_id: userId, type, ...extra};
                 $('#reviewModalTitle').textContent = title;
-                detailBody.innerHTML = emptyRow(9, 'Loading...');
                 modal.show();
-                try {
-                    const res = await getJson(`/data-review-details?user_id=${encodeURIComponent(userId)}&type=${encodeURIComponent(type)}`);
-                    const rows = res.data || [];
-                    detailBody.innerHTML = rows.length ? rows.map((r, i) => `
-                        <tr>
-                            <td>${i + 1}</td><td>${esc(r.applicant_name)}</td><td>${esc(r.application_no)}</td><td>${esc(r.plot_no)}</td>
-                            <td>${esc(r.sector)}</td><td>${esc(r.block)}</td><td>${esc(r.status)}</td><td>${esc(r.checked_by)}</td>
-                            <td>${viewLink(r.detail_url)}</td>
-                        </tr>`).join('') : emptyRow(9, 'No records found');
-                } catch (error) {
-                    console.error('Review detail error:', error);
-                    detailBody.innerHTML = emptyRow(9, 'Error loading data', 'state-msg--error');
-                }
+                if (detailTable) { detailTable.search('').order([[0,'desc']]).ajax.reload(); return; }
+                const text = jQuery.fn.dataTable.render.text();
+                detailTable = jQuery('#reviewDetailTable').DataTable({
+                    serverSide: true, processing: true, autoWidth: false,
+                    pageLength: 10, lengthMenu: [10,25,50,100], searchDelay: 400,
+                    order: [[0,'desc']],
+                    dom: '<"review-table-tools"lf>rt<"review-table-footer"ip>',
+                    ajax: {url: '/data-review-details', data: function (data) { Object.assign(data, detailSelection); }},
+                    columns: [
+                        {data:'number', orderable:false, searchable:false},
+                        {data:'applicant_name', render:text}, {data:'application_no', render:text},
+                        {data:'plot_no', render:text}, {data:'sector', render:text}, {data:'block', render:text},
+                        {data:'detail_url', orderable:false, searchable:false, render:function (url) { return viewLink(url); }}
+                    ],
+                    language: { search:'Search forms:', searchPlaceholder:'Applicant, plot, sector or user', emptyTable:'No forms found.' }
+                });
             }
+            $('#reviewModal').addEventListener('shown.bs.modal', () => { if (detailTable) detailTable.columns.adjust(); });
 
             body.addEventListener('click', event => {
                 const target = event.target.closest('[data-uid]');
@@ -1869,13 +2011,13 @@
                 if (!raw) return;
                 try {
                     const saved = JSON.parse(raw);
-                    showPanel(panels.review);
-                    load();
-                    openDetail(saved.userId, saved.type, saved.title);
+                    showPanel(saved.type === 'entries' ? panels.entries : panels.review);
+                    if (saved.type === 'entries') entryStats.load(); else load();
+                    openDetail(saved.userId, saved.type, saved.title, saved.extra || {});
                 } catch (error) { /* ignore a corrupt saved state */ }
             });
 
-            return { load };
+            return { load, openDetail };
         })();
 
         /* =====================================================
@@ -1887,18 +2029,28 @@
             return `<button type="button" class="kpi__stat" data-action="${action}"${files ? ` data-files="${files}"` : ''}>${content}</button>`;
         };
 
-        const kpiHtml = ({ tone, icon, title, value, bind, caption, meter, stats = [], actions = [] }) => `
-            <article class="kpi kpi--${tone}">
+        const kpiHtml = ({ tone, icon, title, value, bind, caption, meter, verification = false, stats = [], actions = [] }) => `
+            <article class="kpi kpi--${tone}${verification ? ' kpi--verification' : ''}">
                 <header class="kpi__head">
                     <span class="kpi__icon"><i class="bi bi-${icon}"></i></span>
                     <h3 class="kpi__title">${esc(title)}</h3>
                 </header>
-                <p class="kpi__value"${bind ? ` data-bind="${bind}"` : ''}>${value}</p>
-                <p class="kpi__caption">${esc(caption)}</p>
+                ${verification ? '<div class="verification-intro"><span class="verification-emblem" aria-hidden="true"><i class="bi bi-clipboard-check"></i></span><div><strong>Review</strong><span>Accurate records, better decisions</span></div></div>' : `<p class="kpi__value"${bind ? ` data-bind="${bind}"` : ''}>${value}</p>`}
+                ${caption ? `<p class="kpi__caption">${esc(caption)}</p>` : ''}
                 ${meter === undefined ? '' : `<div class="meter" role="img" aria-label="${meter}% uploaded"><div class="meter__bar" style="width:${meter}%"></div></div>`}
                 ${stats.length ? `<div class="kpi__stats">${stats.map(statHtml).join('')}</div>` : ''}
                 ${actions.length ? `<div class="kpi__actions">${actions.map(a => `<button type="button" class="kpi__link" data-action="${a.action}">${esc(a.label)} <i class="bi bi-chevron-right"></i></button>`).join('')}</div>` : ''}
             </article>`;
+
+        const scanningStackCards = () => [
+            {title:'Files on server',bind:'filesTotal',action:'server-all',label:'Explore folders',icon:'folder2-open',today:'serverToday',yesterday:'serverYesterday'},
+            {title:'Entries',bind:'entryTotal',action:'entries',label:'View entries',icon:'journal-check',today:'entryToday',yesterday:'entryYesterday'}
+        ].map(card => `<article class="scan-stack">
+            <div class="scan-stack__content"><h3>${card.title}</h3><strong class="scan-stack__value" data-bind="${card.bind}">${nf(store[card.bind])}</strong>
+                <div class="scan-stack__stats"><span>Today <b data-bind="${card.today}">${nf(store[card.today])}</b></span><span>Yesterday <b data-bind="${card.yesterday}">${nf(store[card.yesterday])}</b></span></div>
+            </div>
+            <button type="button" class="scan-stack__action" data-action="${card.action}"><i class="bi bi-${card.icon}" aria-hidden="true"></i>${card.label}</button>
+        </article>`);
 
         const cardSets = {
             scanning: () => [
@@ -1936,7 +2088,7 @@
                         actions: [{ label: 'Size wise breakdown', action: 'size' }],
                     }),
                     kpiHtml({
-                        tone: 'amber', icon: 'shield-check', title: 'Data quality', value: nf(D.entryCount), caption: 'Entries needing correction',
+                        tone: 'amber', icon: 'shield-check', title: 'Data Verification', verification: true, caption: '',
                         actions: [{ label: 'Entry correction', action: 'entry' }, { label: 'Data review', action: 'review' }],
                     }),
                     kpiHtml({
@@ -1986,7 +2138,7 @@
                 filesStatus.clear();
                 panels.size.hidden = true;
                 $('#kpiGrid').classList.toggle('kpi-grid--pair', name === 'scanning');
-                $('#kpiGrid').innerHTML = cardSets[name]().join('');
+                $('#kpiGrid').innerHTML = (name === 'scanning' ? scanningStackCards() : cardSets[name]()).join('');
                 $$('[data-tab-only]').forEach(el => { el.hidden = el.dataset.tabOnly !== name; });
                 if (name === 'scanning') filesChart.resize();
             }

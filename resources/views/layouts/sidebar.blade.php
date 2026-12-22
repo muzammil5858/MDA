@@ -56,7 +56,7 @@
      <li class="nav-item">
         <a href="{{ route('sectors.directory') }}" class="nav-link side-item">
             <i class="nav-icon fas fa-home"></i>
-            <p class="nav-heading">Sector Directory</p>
+            <p class="nav-heading">Sector &amp; Schemes</p>
         </a>
     </li>
 

@@ -500,24 +500,42 @@ class QAController extends Controller
      */
     public function entryCreationDetails(Request $request)
     {
+        $validated = $request->validate([
+            'start' => 'nullable|date_format:Y-m-d',
+            'end' => ['nullable', 'date_format:Y-m-d', ...($request->filled('start') ? ['after_or_equal:start'] : [])],
+            'search' => 'nullable|string|max:255', 'page' => 'nullable|integer|min:1',
+        ]);
         $allowedSectorIds = $this->getUserSectorIds();
 
         $logs = \App\Models\PropertyFieldEntry::with([
                 'property.sector',
                 'property.block',
                 'property.subBlock',
-                'property.attachment',
                 'user',
             ])
             ->whereHas('property', function ($q) use ($allowedSectorIds) {
                 $q->when($allowedSectorIds, fn ($qq) => $qq->whereIn('sector_id', $allowedSectorIds))
                   ->whereHas('attachment', fn ($a) => $a->whereNotNull('entry_date'));
             })
+            ->when(!empty($validated['start']), fn ($q) => $q->whereDate('entry_date', '>=', $validated['start']))
+            ->when(!empty($validated['end']), fn ($q) => $q->whereDate('entry_date', '<=', $validated['end']))
+            ->when(!empty($validated['search']), function ($q) use ($validated) {
+                $term = '%' . trim($validated['search']) . '%';
+                $q->where(function ($q) use ($term) {
+                    $q->whereHas('user', fn ($user) => $user->where('name', 'like', $term))
+                        ->orWhereHas('property', function ($property) use ($term) {
+                            $property->where('applicant_name', 'like', $term)->orWhere('plot_no', 'like', $term)->orWhere('application_no', 'like', $term);
+                            foreach (['sector', 'block', 'subBlock'] as $relation) {
+                                $property->orWhereHas($relation, fn ($related) => $related->where('name', 'like', $term));
+                            }
+                        });
+                });
+            })
             ->orderByDesc('entry_date')
             ->orderByDesc('id')
-            ->get();
+            ->paginate(10);
 
-        $groups = $logs
+        $groups = $logs->getCollection()
             ->groupBy(fn ($log) => \Carbon\Carbon::parse($log->entry_date)->format('d-m-Y'))
             ->map(function ($dayLogs) {
                 return $dayLogs->map(function ($log) {
@@ -540,7 +558,8 @@ class QAController extends Controller
             ->toArray();
 
         return response()->json([
-            'total'  => $logs->count(),
+            'total' => $logs->total(), 'current_page' => $logs->currentPage(),
+            'last_page' => $logs->lastPage(), 'per_page' => $logs->perPage(),
             'groups' => $groups, // ['23-10-2026' => [rows...], '22-10-2026' => [rows...]]
         ]);
     }
@@ -868,14 +887,41 @@ class QAController extends Controller
 
     public function getDataReviewDetails(Request $request)
     {
+        $request->validate([
+            'type' => 'required|in:forms,checked,verified,issue,unverified,entries',
+            'sector_id' => 'nullable|integer|min:1', 'block_id' => 'nullable|integer|min:1',
+            'block_scope' => 'nullable|boolean',
+            'entry_start' => 'nullable|date_format:Y-m-d',
+            'entry_end' => ['nullable', 'date_format:Y-m-d', ...($request->filled('entry_start') ? ['after_or_equal:entry_start'] : [])],
+            'user_id' => 'required', 'draw' => 'nullable|integer|min:0',
+            'start' => 'nullable|integer|min:0', 'length' => 'nullable|integer|min:1|max:100',
+            'search.value' => 'nullable|string|max:255', 'order.0.column' => 'nullable|integer|min:0|max:8',
+            'order.0.dir' => 'nullable|in:asc,desc',
+        ]);
         $type   = $request->get('type');     // forms | checked | verified | issue
         $userId = $request->get('user_id');  // specific user id, ya 'all'
 
-        $query = Property::with(['sector', 'block', 'qaStatus.user']);
+        $allowed = $this->getUserSectorIds();
+        $query = Property::with(['sector:id,name', 'block:id,name', 'qaStatus.user:id,name'])
+            ->when($allowed, fn ($q) => $q->whereIn('sector_id', $allowed));
+
+        if ($type === 'entries') {
+            // Match the Sector / Block entry totals, including the attachment entry date.
+            $query->join('attchements as entry_attachment', 'entry_attachment.property_id', '=', 'properties.id')
+                ->whereNotNull('entry_attachment.entry_date')->whereNotNull('properties.user_id');
+            if ($request->filled('sector_id')) $query->where('properties.sector_id', (int) $request->input('sector_id'));
+            else $query->whereNull('properties.sector_id');
+            if ($request->boolean('block_scope')) {
+                if ($request->filled('block_id')) $query->where('properties.block_id', (int) $request->input('block_id'));
+                else $query->whereNull('properties.block_id');
+            }
+            if ($request->filled('entry_start')) $query->whereDate('entry_attachment.entry_date', '>=', $request->input('entry_start'));
+            if ($request->filled('entry_end')) $query->whereDate('entry_attachment.entry_date', '<=', $request->input('entry_end'));
+        }
 
         if ($userId && $userId !== 'all') {
 
-            $user = User::find($userId);
+            $user = User::findOrFail($userId);
             $sectorIds = $this->getUserSectorIds($user);
 
             switch ($type) {
@@ -887,6 +933,9 @@ class QAController extends Controller
                     break;
                 case 'verified':
                     $query->whereHas('qaStatus', fn($q) => $q->where('user_id', $userId)->where('status', 1));
+                    break;
+                case 'unverified':
+                    $query->whereDoesntHave('qaStatus');
                     break;
                 case 'issue':
                     $query->whereHas('qaStatus', fn($q) => $q->where('user_id', $userId)->where('status', 0));
@@ -905,36 +954,96 @@ class QAController extends Controller
                 case 'verified':
                     $query->whereHas('qaStatus', fn($q) => $q->where('status', 1));
                     break;
+                case 'unverified':
+                    $query->whereDoesntHave('qaStatus');
+                    break;
                 case 'issue':
                     $query->whereHas('qaStatus', fn($q) => $q->where('status', 0));
                     break;
             }
         }
 
-        $data = $query->latest()->get()->map(function ($p) {
+        $total = (clone $query)->count();
+        $term = trim($request->input('search.value', '') ?? '');
+        if ($term !== '') {
+            $like = '%' . $term . '%';
+            $query->where(function ($q) use ($like, $term) {
+                $q->where('applicant_name', 'like', $like)->orWhere('application_no', 'like', $like)->orWhere('plot_no', 'like', $like);
+                foreach (['sector', 'block'] as $relation) $q->orWhereHas($relation, fn ($r) => $r->where('name', 'like', $like));
+                $q->orWhereHas('qaStatus.user', fn ($r) => $r->where('name', 'like', $like));
+                $q->orWhereHas('qaStatus', fn ($r) => $r->where('issue', 'like', $like));
+                if (stripos('Pending', $term) !== false) $q->orWhereDoesntHave('qaStatus');
+                if (stripos('QA Done', $term) !== false) $q->orWhereHas('qaStatus', fn ($r) => $r->where('status', 1));
+            });
+        }
+        $filtered = $term === '' ? $total : (clone $query)->count();
+        $column = (int) $request->input('order.0.column', 0);
+        $direction = $request->input('order.0.dir', 'desc');
+        $columns = [0 => 'id', 1 => 'applicant_name', 2 => 'application_no', 3 => 'plot_no'];
+        if (isset($columns[$column])) $query->orderBy('properties.' . $columns[$column], $direction);
+        elseif (in_array($column, [4,5], true)) {
+            [$table, $foreign] = $column === 4 ? ['sectors','sector_id'] : ['blocks','block_id'];
+            $query->orderBy(DB::table($table)->select('name')->whereColumn($table.'.id', 'properties.'.$foreign)->limit(1), $direction);
+        }
+        $offset = (int) $request->input('start', 0);
+        $data = $query->orderByDesc('properties.id')->select('properties.*')->skip($offset)
+            ->take((int) $request->input('length', 10))->get()->values()->map(function ($p, $i) use ($offset) {
             return [
-                'id'              => $p->id,
-                'applicant_name'  => $p->applicant_name ?? 'N/A',
-                'application_no'  => $p->application_no ?? 'N/A',
-                'plot_no'         => $p->plot_no ?? 'N/A',
-                'sector'          => $p->sector->name ?? 'N/A',
-                'block'           => $p->block->name ?? 'N/A',
-                'status'          => $p->qaStatus
-                                        ? ($p->qaStatus->status == 1 ? 'QA Done' : ($p->qaStatus->issue ?? 'Having Issue'))
-                                        : 'Pending',
-                'checked_by'      => $p->qaStatus->user->name ?? '-',
-                'detail_url'      => route('mdaQaDetail', $p->id),
+                'number' => $offset + $i + 1,
+                'id' => $p->id, 'applicant_name' => $p->applicant_name ?? 'N/A',
+                'application_no' => $p->application_no ?? 'N/A', 'plot_no' => $p->plot_no ?? 'N/A',
+                'sector' => $p->sector->name ?? 'N/A', 'block' => $p->block->name ?? 'N/A',
+                'status' => $p->qaStatus ? ($p->qaStatus->status == 1 ? 'QA Done' : ($p->qaStatus->issue ?? 'Having Issue')) : 'Pending',
+                'checked_by' => $p->qaStatus->user->name ?? '-', 'detail_url' => route('mdaQaDetail', $p->id),
             ];
         });
-
-        return response()->json(['data' => $data]);
+        return response()->json(['draw' => (int) $request->input('draw', 0), 'recordsTotal' => $total, 'recordsFiltered' => $filtered, 'data' => $data]);
     }
 
     // In QAController.php - Add this method for paginated sector-wise detail
+    // In QAController.php - Add this method for paginated sector-wise detail
+    private function sectorBlockFileCounts($sector): array
+    {
+        $counts = [];
+        $key = fn ($name) => strtolower(trim(preg_replace('/[^A-Za-z0-9_\-]/', '_', trim((string) $name)), '_'));
+        foreach ($this->serverInventory()['files'] as $file) {
+            if (empty($file['is_doc'])) continue;
+            $parts = explode('/', str_replace('\\', '/', $file['path']));
+            if (strtolower($parts[0] ?? '') === 'mda') array_shift($parts);
+            if (count($parts) < 3 || $key($parts[0]) !== $key($sector->name)) continue;
+            $counts[$key($parts[1])][$file['doc_key']] = true;
+        }
+        return $sector->blocks->mapWithKeys(fn ($block) => [$block->id => count($counts[$key($block->name)] ?? [])])->all();
+    }
+
     public function sectorDirectory(Request $request)
     {
         $validated = $request->validate(['sector' => 'nullable|integer|min:1']);
         $allowedSectorIds = $this->getUserSectorIds();
+
+        // Opening a sector needs only its blocks, not the whole directory or disk scan.
+        if (isset($validated['sector'])) {
+            $selectedSector = \App\Models\Sector::query()
+                ->when($allowedSectorIds, fn ($q) => $q->whereIn('id', $allowedSectorIds))
+                ->with(['blocks' => fn ($q) => $q->withCount('properties')->orderByDesc('properties_count')->orderBy('name')])
+                ->findOrFail($validated['sector']);
+            if ($request->boolean('counts')) {
+                return response()->json(['blocks' => $this->sectorBlockFileCounts($selectedSector)]);
+            }
+            $entries = DB::table('attchements')->join('properties','properties.id','=','attchements.property_id')
+                ->where('properties.sector_id', $selectedSector->id)->whereNotNull('attchements.entry_date')
+                ->groupBy('properties.block_id')->select('properties.block_id', DB::raw('COUNT(*) as total'))->pluck('total','block_id');
+            $selectedSector->blocks->each(function ($block) use ($entries) {
+                $block->tp_count = (int) $block->properties_count;
+                $block->de_count = (int) ($entries[$block->id] ?? 0);
+                $block->uf_count = null; // Fetch cached/server counts after the cards are visible.
+            });
+            return view('qa.sector-directory', [
+                'selectedSector' => $selectedSector, 'sectors' => collect([$selectedSector]),
+                'sectorTree' => collect(), 'summary' => [], 'categoryCards' => [],
+            ]);
+        }
+
         $sectors = \App\Models\Sector::query()
             ->when($allowedSectorIds, fn ($q) => $q->whereIn('id', $allowedSectorIds))
             ->with([
@@ -942,9 +1051,60 @@ class QAController extends Controller
                     ->with(['subBlocks' => fn ($sq) => $sq->orderBy('name')])
                     ->orderBy('name'),
             ])
-            ->orderBy('name')->get();
-        $selectedSector = isset($validated['sector']) ? $sectors->firstWhere('id', (int) $validated['sector']) : null;
-        abort_if(isset($validated['sector']) && !$selectedSector, 404);
+            ->orderBy('name')
+            ->get();
+
+        // TP: total properties per sector
+        $tpBySector = DB::table('properties')
+            ->when($allowedSectorIds, fn ($q) => $q->whereIn('sector_id', $allowedSectorIds))
+            ->select('sector_id', DB::raw('COUNT(*) as total'))
+            ->groupBy('sector_id')
+            ->pluck('total', 'sector_id')
+            ->toArray();
+
+        // DE: data entries per sector
+        $deBySector = DB::table('attchements')
+            ->join('properties', 'attchements.property_id', '=', 'properties.id')
+            ->whereNotNull('attchements.entry_date')
+            ->when($allowedSectorIds, fn ($q) => $q->whereIn('properties.sector_id', $allowedSectorIds))
+            ->select('properties.sector_id', DB::raw('COUNT(attchements.id) as total'))
+            ->groupBy('properties.sector_id')
+            ->pluck('total', 'sector_id')
+            ->toArray();
+
+        $deByBlock = DB::table('attchements')
+            ->join('properties', 'attchements.property_id', '=', 'properties.id')
+            ->whereNotNull('attchements.entry_date')
+            ->when($allowedSectorIds, fn ($q) => $q->whereIn('properties.sector_id', $allowedSectorIds))
+            ->select('properties.block_id', DB::raw('COUNT(attchements.id) as total'))
+            ->groupBy('properties.block_id')->pluck('total', 'block_id');
+        $ufByBlockPath = [];
+        $folderKey = fn ($name) => strtolower(trim(preg_replace('/[^A-Za-z0-9_\-]/', '_', trim((string) $name)), '_'));
+
+        // UF: files on server per sector
+        $ufBySectorName = [];
+        try {
+            $inventory = $this->serverInventory();
+            $docFiles = $inventory['files']->where('is_doc', true);
+            foreach ($docFiles as $file) {
+                $parts = explode('/', str_replace('\\', '/', $file['path']));
+                if (strtolower($parts[0] ?? '') === 'mda') array_shift($parts);
+                if (count($parts) < 3) continue;
+                $key = $folderKey($parts[0]) . '/' . $folderKey($parts[1]);
+                $ufByBlockPath[$key][$file['doc_key']] = true;
+            }
+            $groupedByName = $docFiles->groupBy('sector');
+            foreach ($sectors as $sector) {
+                $sectorFiles = $groupedByName->get($sector->name, collect());
+                $ufBySectorName[$sector->id] = $this->countDocuments($sectorFiles);
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('sectorDirectory serverInventory failed: ' . $e->getMessage());
+            foreach ($sectors as $sector) {
+                $ufBySectorName[$sector->id] = 0;
+            }
+        }
+
         $category = function ($sector) {
             $name = strtoupper(trim($sector->name));
             if (preg_match('/^D[\s\/-]*\d/', $name)) return 'D Sectors';
@@ -954,20 +1114,91 @@ class QAController extends Controller
             if (str_contains($name, 'TOWN') || str_contains($name, 'KASHMIR') || str_contains($name, 'KANBAL')) return 'Towns';
             return 'Other sectors';
         };
-        $grouped = $sectors->groupBy($category);
-        $groups = collect(['D Sectors', 'F & G Sectors', 'Towns', 'Hamlets', 'Housing schemes', 'Other sectors'])
-            ->filter(fn ($label) => $grouped->has($label))
-            ->mapWithKeys(fn ($label) => [$label => $grouped->get($label)]);
+
+        $sectors->each(function ($sector) use ($tpBySector, $deBySector, $ufBySectorName, $category) {
+            $sector->tp_count = (int) ($tpBySector[$sector->id] ?? 0);
+            $sector->de_count = (int) ($deBySector[$sector->id] ?? 0);
+            $sector->uf_count = (int) ($ufBySectorName[$sector->id] ?? 0);
+            $sector->has_data = ($sector->tp_count > 0 || $sector->de_count > 0 || $sector->uf_count > 0);
+            $sector->category_label = $category($sector);
+        });
+
+        $sectors->each(function ($sector) use ($deByBlock, $ufByBlockPath, $folderKey) {
+            $sector->blocks->each(function ($block) use ($sector, $deByBlock, $ufByBlockPath, $folderKey) {
+                $block->tp_count = (int) $block->properties_count;
+                $block->de_count = (int) ($deByBlock[$block->id] ?? 0);
+                $key = $folderKey($sector->name) . '/' . $folderKey($block->name);
+                $block->uf_count = count($ufByBlockPath[$key] ?? []);
+            });
+        });
+
+        $sectors = $sectors->sortBy([
+            fn ($a, $b) => ($b->has_data ? 1 : 0) <=> ($a->has_data ? 1 : 0),
+            fn ($a, $b) => $b->tp_count <=> $a->tp_count,
+            fn ($a, $b) => strnatcasecmp($a->name, $b->name),
+        ])->values();
+
+        $sectors->each(function ($sector) {
+            $sector->setRelation('blocks', $sector->blocks->sortBy([
+                fn ($a, $b) => ($b->properties_count ?? 0) <=> ($a->properties_count ?? 0),
+                fn ($a, $b) => strnatcasecmp($a->name, $b->name),
+            ])->values());
+        });
+
+        $selectedSector = isset($validated['sector'])
+            ? $sectors->firstWhere('id', (int) $validated['sector'])
+            : null;
+        abort_if(isset($validated['sector']) && !$selectedSector, 404);
+
+        $grouped = $sectors->groupBy('category_label');
+        $categoryOrder = ['D Sectors', 'F & G Sectors', 'Towns', 'Hamlets', 'Housing schemes', 'Other sectors'];
+        $categoryCards = [];
+        $categoryCards[] = [
+            'label' => 'All',
+            'count' => $sectors->count(),
+            'with_data' => $sectors->where('has_data', true)->count(),
+            'tp_total' => (int) $sectors->sum('tp_count'),
+            'is_all' => true,
+        ];
+        foreach ($categoryOrder as $label) {
+            if (!$grouped->has($label)) continue;
+            $items = $grouped->get($label);
+            $categoryCards[] = [
+                'label' => $label,
+                'count' => $items->count(),
+                'with_data' => $items->where('has_data', true)->count(),
+                'tp_total' => (int) $items->sum('tp_count'),
+                'is_all' => false,
+            ];
+        }
+
         $sectorTree = $sectors->map(fn ($s) => [
             'id' => $s->id,
             'name' => $s->name,
+            'category' => $s->category_label,
             'blocks' => $s->blocks->map(fn ($b) => [
                 'id' => $b->id,
                 'name' => $b->name,
                 'sub_blocks' => $b->subBlocks->map(fn ($sb) => ['id' => $sb->id, 'name' => $sb->name])->values(),
             ])->values(),
         ])->values();
-        return view('qa.sector-directory', compact('sectors', 'groups', 'selectedSector', 'sectorTree'));
+
+        $summary = [
+            'total_properties'      => (int) array_sum($tpBySector),
+            'total_data_entries'    => (int) array_sum($deBySector),
+            'total_files_on_server' => (int) array_sum($ufBySectorName),
+            'total_sectors'         => $sectors->count(),
+            'sectors_with_data'     => $sectors->where('has_data', true)->count(),
+            'sectors_without_data'  => $sectors->where('has_data', false)->count(),
+        ];
+
+        return view('qa.sector-directory', compact(
+            'sectors',
+            'selectedSector',
+            'sectorTree',
+            'summary',
+            'categoryCards'
+        ));
     }
 
     public function getSectorWiseDetails(Request $request)
@@ -1688,12 +1919,16 @@ class QAController extends Controller
     public function serverFiles(Request $request)
     {
         $validated = $request->validate([
+            'search' => 'nullable|string|max:255',
             'path' => 'nullable|string|max:2048',
             'start' => 'nullable|date_format:Y-m-d',
             'end' => ['nullable', 'date_format:Y-m-d', ...($request->filled('start') ? ['after_or_equal:start'] : [])],
             'sector' => 'nullable|string|max:255',
             'page' => 'nullable|integer|min:1',
         ]);
+        $search = trim($validated['search'] ?? '');
+        $normalise = fn ($value) => mb_strtolower(preg_replace('/[\s_]+/u', ' ', trim($value)));
+        $term = $normalise($search);
         $path = trim($validated['path'] ?? '', '/');
         abort_if(str_contains($path, '..') || str_contains($path, '\\'), 422);
         ['files' => $files, 'folders' => $folders, 'sectors' => $sectors] = $this->serverInventory();
@@ -1727,8 +1962,10 @@ class QAController extends Controller
             return in_array($folder['sector'], $selected, true)
                 && (count($parts) === 1 || (count($parts) === 2 && $parts[0] === 'MDA'));
         });
-        if ($path === '') {
+        if ($path === '' || $search !== '') {
+            if ($search !== '') { $displayPath = 'Folder search'; $path = ''; }
             foreach ($sectors->whereIn('id', $selected) as $sector) {
+                if ($search !== '' && !str_contains($normalise($sector->name), $term)) continue;
                 if (!empty($validated['sector']) && $sector->id !== $validated['sector']) {
                     continue;
                 }
@@ -1748,6 +1985,23 @@ class QAController extends Controller
                     'files' => $this->countDocuments($sectorFiles),
                     'url' => null,
                 ]);
+            }
+            if ($search !== '') {
+                // Search all folder levels in the selected, accessible sectors.
+                $rootPaths = array_fill_keys($sectorRoots->pluck('path')->all(), true);
+                foreach ($folders as $folder) {
+                    if (!isset($selectedLookup[$folder['sector']]) || isset($rootPaths[$folder['path']])) continue;
+                    if (!empty($validated['sector']) && $folder['sector'] !== $validated['sector']) continue;
+                    if (!str_contains($normalise($folder['name']), $term)) continue;
+                    $stat = $browse['stats'][$folder['path']] ?? ['items'=>0,'documents'=>0,'files'=>0];
+                    if ((!empty($validated['start']) || !empty($validated['end'])) && !$stat['items']) continue;
+                    $parts = explode('/', $folder['path']);
+                    if (strtolower($parts[0] ?? '') === 'mda') array_shift($parts);
+                    $entries->push($folder + [
+                        'directory'=>true, 'folders'=>count($browse['children'][$folder['path']] ?? []),
+                        'files'=>count($parts) === 2 ? $stat['documents'] : ($stat['files'] ?? 0), 'url'=>null,
+                    ]);
+                }
             }
         } else {
             $virtualSector = str_starts_with($path, 'sector:');
