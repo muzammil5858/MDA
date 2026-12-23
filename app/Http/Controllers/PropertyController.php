@@ -84,6 +84,7 @@ class PropertyController extends Controller
             'balloting_serial_no'   => 'nullable|string',
             'transfer_count'        => 'nullable|integer|min:0',
             'ownership_type'        => 'nullable|in:single,multiple',
+            'complete_file_pages' => 'nullable|integer|min:1',
             'allotment_type'        => 'nullable|in:original,transferee',
             'has_adjacent_area'     => 'nullable|in:yes,no',
             'original_size'         => 'nullable|string',
@@ -255,6 +256,7 @@ class PropertyController extends Controller
                 'property_id'         => $property->id,
                 'status'              => false,
                 'entry_date'          => null,
+                'complete_file_pages' => $request->complete_file_pages,
             ];
 
             if (!empty($request->property_document_path) && !$request->hasFile('property_document')) {
@@ -1004,6 +1006,27 @@ private function storeAttachmentFiles(
         return view('property.add-block', compact('sectors', 'blocks'));
     }
 
+    public function removeBlock(Request $request)
+    {
+        $data = $request->validateWithBag('removeBlock', [
+            'remove_sector_id' => 'required|integer|exists:sectors,id',
+            'remove_block_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('blocks', 'id')
+                ->where('sector_id', $request->input('remove_sector_id'))],
+        ]);
+
+        return DB::transaction(function () use ($data) {
+            $block = Block::where('sector_id', $data['remove_sector_id'])
+                ->lockForUpdate()->findOrFail($data['remove_block_id']);
+            // References can belong to any sector; never detach properties or cascade sub-blocks.
+            if ($block->properties()->exists() || $block->subBlocks()->exists()) {
+                return redirect()->route('addBlock')->withInput($data)->with('error',
+                    'This block cannot be removed because it has linked properties or sub-blocks.');
+            }
+            $block->delete();
+            return redirect()->route('addBlock')->with('success', 'Block removed successfully.');
+        });
+    }
+
     public function storeBlock(Request $request)
     {
         $request->validate([
@@ -1218,6 +1241,11 @@ public function propertiesFiltered(Request $request, $sector = null, $block = nu
     $sector = $sector ?: $request->query('sector');
     $block  = $block ?: $request->query('block');
 
+    // Older block links omit the sector. Keep every list scoped to the block's sector.
+    if (empty($sector) && !empty($block)) {
+        $sector = Block::whereKey($block)->value('sector_id');
+    }
+
     $query = Property::select('properties.id','applicant_name','application_no','plot_no','sector_id','block_id','sub_block_id')->with([
         'sector:id,name',
         'block:id,name',
@@ -1243,13 +1271,19 @@ if (!$request->boolean('all')) {
     });
 }
 
+    if ($request->boolean('completed')) {
+        $query->whereHas('attachment', fn ($q) => $q->whereNotNull('entry_date'));
+    }
     // Sector
     if (!empty($sector)) {
         $query->where('sector_id', $sector);
     }
 
     // Block
-    if (!empty($block)) {
+    if ($request->filled('block_ids') && !empty($sector)) {
+        $request->validate(['block_ids' => ['string', 'max:2000', 'regex:/^\d+(,\d+)*$/']]);
+        $query->whereIn('block_id', array_map('intval', explode(',', $request->query('block_ids'))));
+    } elseif (!empty($block)) {
         $query->where('block_id', $block);
     }
 

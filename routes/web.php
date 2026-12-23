@@ -75,6 +75,7 @@ Route::patch('/update-sector', [PropertyController::class, 'updateSector'])->nam
 Route::get('/add-block', [PropertyController::class, 'addblock'])->name('addBlock');
 Route::post('/store-block', [PropertyController::class, 'storeBlock'])->name('storeBlock');
 Route::patch('/update-block', [PropertyController::class, 'updateBlock'])->name('updateBlock');
+Route::delete('/remove-block', [PropertyController::class, 'removeBlock'])->name('removeBlock');
 Route::get('/get-blocks/{sectorId}', [PropertyController::class, 'getBlocksBySector'])->name('getBlocks');
 Route::get('/get-sub-blocks/{blockId}', [PropertyController::class, 'getSubBlocks'])->name('getSubBlocks');
     Route::get('/form-detail/{id}', [PropertyController::class, 'formDetail'])->name('formDetail');

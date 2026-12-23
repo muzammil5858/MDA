@@ -264,7 +264,7 @@
             <section class="directory-section" data-section="sectors">
                 <div class="directory-grid">
                     @foreach($sectors as $sector)
-                        <a href="{{ route('sectors.directory', ['sector' => $sector->id]) }}"
+                        <article data-href="{{ route('sectors.directory', ['sector' => $sector->id]) }}"
                            class="directory-card {{ $sector->has_data ? 'has-data' : 'no-data-card' }}"
                            data-category="{{ $sector->category_label }}"
                            data-search="{{ $sector->name }} {{ $sector->blocks->pluck('name')->implode(' ') }}">
@@ -284,21 +284,21 @@
                                     <span class="stat-abbr">UF</span>
                                     <span class="stat-num">{{ number_format($sector->uf_count ?? 0) }}</span>
                                 </div>
-                                <div class="card-stat de">
+                                <a href="{{ route('sectors.properties', ['sector'=>$sector->id, 'block'=>0, 'all'=>1, 'completed'=>1]) }}" class="card-stat de">
                                     <span class="stat-abbr">DE</span>
                                     <span class="stat-num">{{ number_format($sector->de_count ?? 0) }}</span>
-                                </div>
-                                <div class="card-stat tp">
+                                </a>
+                                <a href="{{ route('sectors.properties', ['sector'=>$sector->id, 'block'=>0, 'all'=>1]) }}" class="card-stat tp">
                                     <span class="stat-abbr">TP</span>
                                     <span class="stat-num">{{ number_format($sector->tp_count ?? 0) }}</span>
-                                </div>
+                                </a>
                             </div>
 
-                            <span class="directory-card-action">
+                            <a href="{{ route('sectors.directory', ['sector'=>$sector->id]) }}" class="directory-card-action">
                                 View sector
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-                            </span>
-                        </a>
+                            </a>
+                        </article>
                     @endforeach
                 </div>
             </section>
@@ -307,8 +307,8 @@
             <section class="directory-section" data-section="blocks">
                 <div class="directory-grid">
                     @foreach($selectedSector->blocks as $block)
-                        <a href="{{ route('sectors.properties', ['sector' => 0, 'block' => $block->id, 'all' => 1]) }}"
-                           class="directory-card {{ ($block->properties_count ?? 0) > 0 ? 'has-data' : 'no-data-card' }}"
+                        <article data-href="{{ route('sectors.properties', ['sector' => $selectedSector->id, 'block' => $block->id, 'block_ids' => implode(',', $block->block_ids ?? [$block->id]), 'all' => 1]) }}"
+                           class="directory-card {{ (($block->properties_count ?? 0) > 0 || ($block->de_count ?? 0) > 0 || ($block->uf_count ?? 0) > 0) ? 'has-data' : 'no-data-card' }}"
                            data-search="{{ $block->name }}">
                             <h3>{{ $block->name }}</h3>
                             <div class="directory-tags">
@@ -316,13 +316,13 @@
                             </div>
                             <div class="card-stats card-stats--block" title="UF = Uploaded Files · DE = Data Entry">
                                 <div class="card-stat uf"><span class="stat-abbr">UF</span><span class="stat-num"><span data-block-uf="{{ $block->id }}">{{ $block->uf_count === null ? '…' : number_format($block->uf_count) }}</span></span></div>
-                                <div class="card-stat de"><span class="stat-abbr">DE</span><span class="stat-num">{{ number_format($block->de_count ?? 0) }}</span></div>
+                                <a class="card-stat de" href="{{ route('sectors.properties', ['sector'=>$selectedSector->id, 'block'=>$block->id, 'block_ids'=>implode(',', $block->block_ids ?? [$block->id]), 'all'=>1, 'completed'=>1]) }}"><span class="stat-abbr">DE</span><span class="stat-num">{{ number_format($block->de_count ?? 0) }}</span></a>
                             </div>
-                            <span class="directory-card-action">
+                            <a href="{{ route('sectors.properties', ['sector'=>$selectedSector->id, 'block'=>$block->id, 'block_ids'=>implode(',', $block->block_ids ?? [$block->id]), 'all'=>1]) }}" class="directory-card-action">
                                 View properties ({{ number_format($block->tp_count ?? 0) }})
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-                            </span>
-                        </a>
+                            </a>
+                        </article>
                     @endforeach
                 </div>
             </section>
@@ -342,6 +342,27 @@
         document.addEventListener('DOMContentLoaded', () => {
             const root = document.querySelector('.sector-directory');
             const searchBox = root.querySelector('.directory-search');
+            root.addEventListener('click', function (event) {
+                const card = event.target.closest('article[data-href]');
+                if (card && !event.target.closest('a,button,input')) window.location.href = card.dataset.href;
+            });
+            function updateCardOrder() {
+                const number = value => Number(String(value || '').replace(/[^0-9]/g, '')) || 0;
+                root.querySelectorAll('.directory-grid').forEach(grid => {
+                    const cards = [...grid.querySelectorAll(':scope > .directory-card')];
+                    cards.forEach(card => {
+                        const tp = card.querySelector('.card-stat.tp .stat-num');
+                        const action = card.querySelector('.directory-card-action');
+                        const propertyCount = tp ? number(tp.textContent) : number(action && action.textContent);
+                        const active = propertyCount > 0 || [...card.querySelectorAll('.stat-num')].some(el => number(el.textContent) > 0);
+                        card.classList.toggle('has-data', active);
+                        card.classList.toggle('no-data-card', !active);
+                    });
+                    cards.sort((a, b) => Number(b.classList.contains('has-data')) - Number(a.classList.contains('has-data')));
+                    cards.forEach(card => grid.appendChild(card));
+                });
+            }
+            updateCardOrder();
             const searchToggle = root.querySelector('.directory-search-toggle');
             const search = root.querySelector('#directorySearch');
 
@@ -365,7 +386,7 @@
             @if($selectedSector)
                 fetch(@json(route('sectors.directory', ['sector'=>$selectedSector->id,'counts'=>1])), {headers:{Accept:'application/json'}})
                     .then(response => { if (!response.ok) throw new Error('Counts unavailable'); return response.json(); })
-                    .then(data => { root.querySelectorAll('[data-block-uf]').forEach(el => { el.textContent = Number(data.blocks[el.dataset.blockUf] || 0).toLocaleString(); }); })
+                    .then(data => { root.querySelectorAll('[data-block-uf]').forEach(el => { const count = Number(data.blocks[el.dataset.blockUf] || 0); el.textContent = count.toLocaleString(); if (count > 0) { const card = el.closest('.directory-card'); card.classList.add('has-data'); card.classList.remove('no-data-card'); } }); updateCardOrder(); })
                     .catch(() => { root.querySelectorAll('[data-block-uf]').forEach(el => { el.textContent = '—'; el.title = 'Uploaded file count unavailable. Refresh to retry.'; }); });
                 const blockCards = [...root.querySelectorAll('[data-section="blocks"] [data-search]')];
                 search.addEventListener('input', () => {
@@ -520,6 +541,34 @@
                 });
             }
 
+            let refreshingDirectory = false;
+            async function refreshDirectory() {
+                if (document.hidden || refreshingDirectory) return;
+                refreshingDirectory = true;
+                try {
+                    const response = await fetch(location.href, {cache:'no-store'});
+                    if (!response.ok || response.redirected) return;
+                    const fresh = new DOMParser().parseFromString(await response.text(),'text/html');
+                    root.querySelectorAll('.directory-card').forEach(card => {
+                        const other = [...fresh.querySelectorAll('.directory-card')].find(item => item.getAttribute('data-href') === card.getAttribute('data-href'));
+                        if (!other) return;
+                        card.className = other.className;
+                        card.querySelectorAll('.stat-num,.directory-card-action').forEach((el,i) => {
+                            const replacement = other.querySelectorAll('.stat-num,.directory-card-action')[i];
+                            if (replacement && !replacement.querySelector('[data-block-uf]')) el.innerHTML = replacement.innerHTML;
+                        });
+                    });
+                    const values = fresh.querySelectorAll('.summary-value');
+                    root.querySelectorAll('.summary-value').forEach((el,i) => { if(values[i]) el.textContent=values[i].textContent; });
+                    @if($selectedSector)
+                    const result = await fetch(@json(route('sectors.directory',['sector'=>$selectedSector->id,'counts'=>1])));
+                    if(result.ok) { const data=await result.json();root.querySelectorAll('[data-block-uf]').forEach(el => { const count = Number(data.blocks[el.dataset.blockUf] || 0); el.textContent = count.toLocaleString(); if (count > 0) { const card = el.closest('.directory-card'); card.classList.add('has-data'); card.classList.remove('no-data-card'); } }); updateCardOrder(); }
+                    @endif
+                    updateCardOrder();
+                } catch(error) {} finally { refreshingDirectory=false; }
+            }
+            setInterval(refreshDirectory,15000);
+            document.addEventListener('visibilitychange',()=>{if(!document.hidden) refreshDirectory();});
             window.addEventListener('resize', fitTags);
             fitTags();
         });

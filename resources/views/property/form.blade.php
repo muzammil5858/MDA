@@ -8,6 +8,8 @@
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
     <style>
         p { color: grey }
         .select2-container{
@@ -867,6 +869,8 @@
 
                             <div class="form-row">
                                 <div class="col-md-4 text-left">
+                                    <label for="complete_file_pages">Complete File Pages</label>
+                                    <input type="number" min="1" step="1" class="form-control mb-3" name="complete_file_pages" id="complete_file_pages" value="{{ old('complete_file_pages') }}" placeholder="Auto-counted; editable">
                                     <label>Property Document <span class="required-star">*</span></label>
                                     <div class="input-group mb-2">
                                         <button type="button" class="btn btn-outline-primary lfm-picker" data-input="property_document_path" data-preview="property_document_preview">Choose File</button>
@@ -1359,4 +1363,5 @@ $('#msform').on('submit', function (e) {
 
         $('.lfm-picker').filemanager('file', { prefix: '{{ url(config('lfm.url_prefix', 'filemanager')) }}' });
     </script>
+    @include('property.document-page-counter')
 </x-app-layout>

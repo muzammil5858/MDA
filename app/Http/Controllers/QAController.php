@@ -1025,19 +1025,39 @@ class QAController extends Controller
         if (isset($validated['sector'])) {
             $selectedSector = \App\Models\Sector::query()
                 ->when($allowedSectorIds, fn ($q) => $q->whereIn('id', $allowedSectorIds))
-                ->with(['blocks' => fn ($q) => $q->withCount('properties')->orderByDesc('properties_count')->orderBy('name')])
                 ->findOrFail($validated['sector']);
+            // Property sector_id determines membership; retain the saved block_id even
+            // when that block is also referenced by records in another sector.
+            $selectedSector->setRelation('blocks', Block::query()
+                ->where(function ($q) use ($selectedSector) {
+                    $q->where('sector_id', $selectedSector->id)->orWhereIn('id',
+                        Property::where('sector_id', $selectedSector->id)->whereNotNull('block_id')->select('block_id'));
+                })
+                ->withCount(['properties' => fn ($q) => $q->where('properties.sector_id', $selectedSector->id)])
+                ->orderByDesc('properties_count')->orderBy('name')->get());
             if ($request->boolean('counts')) {
                 return response()->json(['blocks' => $this->sectorBlockFileCounts($selectedSector)]);
             }
             $entries = DB::table('attchements')->join('properties','properties.id','=','attchements.property_id')
                 ->where('properties.sector_id', $selectedSector->id)->whereNotNull('attchements.entry_date')
-                ->groupBy('properties.block_id')->select('properties.block_id', DB::raw('COUNT(*) as total'))->pluck('total','block_id');
+                ->groupBy('properties.block_id')->select('properties.block_id', DB::raw('COUNT(DISTINCT properties.id) as total'))->pluck('total','block_id');
             $selectedSector->blocks->each(function ($block) use ($entries) {
                 $block->tp_count = (int) $block->properties_count;
                 $block->de_count = (int) ($entries[$block->id] ?? 0);
                 $block->uf_count = null; // Fetch cached/server counts after the cards are visible.
             });
+            $selectedSector->setRelation('blocks', $selectedSector->blocks
+                ->groupBy(function ($block) {
+                    $name = strtoupper(preg_replace('/\s+/', ' ', trim($block->name)));
+                    return in_array($name, ['NA', 'N/A'], true) ? 'N/A' : $name;
+                })->map(function ($duplicates) {
+                    $block = $duplicates->first();
+                    $block->block_ids = $duplicates->pluck('id')->all();
+                    $block->tp_count = (int) $duplicates->sum('tp_count');
+                    $block->properties_count = $block->tp_count;
+                    $block->de_count = (int) $duplicates->sum('de_count');
+                    return $block;
+                })->sortByDesc('tp_count')->values());
             return view('qa.sector-directory', [
                 'selectedSector' => $selectedSector, 'sectors' => collect([$selectedSector]),
                 'sectorTree' => collect(), 'summary' => [], 'categoryCards' => [],
@@ -1047,7 +1067,7 @@ class QAController extends Controller
         $sectors = \App\Models\Sector::query()
             ->when($allowedSectorIds, fn ($q) => $q->whereIn('id', $allowedSectorIds))
             ->with([
-                'blocks' => fn ($q) => $q->withCount('properties')
+                'blocks' => fn ($q) => $q->withCount(['properties' => fn ($properties) => $properties->whereColumn('properties.sector_id', 'blocks.sector_id')])
                     ->with(['subBlocks' => fn ($sq) => $sq->orderBy('name')])
                     ->orderBy('name'),
             ])
@@ -1067,7 +1087,7 @@ class QAController extends Controller
             ->join('properties', 'attchements.property_id', '=', 'properties.id')
             ->whereNotNull('attchements.entry_date')
             ->when($allowedSectorIds, fn ($q) => $q->whereIn('properties.sector_id', $allowedSectorIds))
-            ->select('properties.sector_id', DB::raw('COUNT(attchements.id) as total'))
+            ->select('properties.sector_id', DB::raw('COUNT(DISTINCT properties.id) as total'))
             ->groupBy('properties.sector_id')
             ->pluck('total', 'sector_id')
             ->toArray();
@@ -1076,15 +1096,18 @@ class QAController extends Controller
             ->join('properties', 'attchements.property_id', '=', 'properties.id')
             ->whereNotNull('attchements.entry_date')
             ->when($allowedSectorIds, fn ($q) => $q->whereIn('properties.sector_id', $allowedSectorIds))
-            ->select('properties.block_id', DB::raw('COUNT(attchements.id) as total'))
-            ->groupBy('properties.block_id')->pluck('total', 'block_id');
+            ->select('properties.sector_id', 'properties.block_id', DB::raw('COUNT(DISTINCT properties.id) as total'))
+            ->groupBy('properties.sector_id', 'properties.block_id')->get()
+            ->mapWithKeys(fn ($row) => [$row->sector_id . '/' . $row->block_id => (int) $row->total]);
         $ufByBlockPath = [];
         $folderKey = fn ($name) => strtolower(trim(preg_replace('/[^A-Za-z0-9_\-]/', '_', trim((string) $name)), '_'));
 
         // UF: files on server per sector
         $ufBySectorName = [];
+        $totalServerFiles = 0;
         try {
             $inventory = $this->serverInventory();
+            $totalServerFiles = $this->countDocuments($inventory['files']);
             $docFiles = $inventory['files']->where('is_doc', true);
             foreach ($docFiles as $file) {
                 $parts = explode('/', str_replace('\\', '/', $file['path']));
@@ -1126,7 +1149,7 @@ class QAController extends Controller
         $sectors->each(function ($sector) use ($deByBlock, $ufByBlockPath, $folderKey) {
             $sector->blocks->each(function ($block) use ($sector, $deByBlock, $ufByBlockPath, $folderKey) {
                 $block->tp_count = (int) $block->properties_count;
-                $block->de_count = (int) ($deByBlock[$block->id] ?? 0);
+                $block->de_count = (int) ($deByBlock[$sector->id . '/' . $block->id] ?? 0);
                 $key = $folderKey($sector->name) . '/' . $folderKey($block->name);
                 $block->uf_count = count($ufByBlockPath[$key] ?? []);
             });
@@ -1186,7 +1209,7 @@ class QAController extends Controller
         $summary = [
             'total_properties'      => (int) array_sum($tpBySector),
             'total_data_entries'    => (int) array_sum($deBySector),
-            'total_files_on_server' => (int) array_sum($ufBySectorName),
+            'total_files_on_server' => $totalServerFiles,
             'total_sectors'         => $sectors->count(),
             'sectors_with_data'     => $sectors->where('has_data', true)->count(),
             'sectors_without_data'  => $sectors->where('has_data', false)->count(),

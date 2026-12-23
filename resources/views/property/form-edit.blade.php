@@ -2048,4 +2048,5 @@ $('#msform').on('submit', function (e) {
 
         $('.lfm-picker').filemanager('file', { prefix: '{{ url(config('lfm.url_prefix', 'filemanager')) }}' });
     </script>
+    @include('property.document-page-counter')
 </x-app-layout>
