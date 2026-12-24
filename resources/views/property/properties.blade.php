@@ -127,7 +127,7 @@
 
 
                                 <a href="{{ $sectorRow ? route('sectors.directory', ['sector' => $sectorRow->id]) : route('allProperties') }}"
-                                   class="btn btn-secondary btn-sm" data-history-back>
+                                   class="btn btn-secondary btn-sm">
 
                                     <i class="fa fa-arrow-left"></i>
                                     Back
@@ -352,7 +352,7 @@
                 const data=await response.json();tbody.replaceChildren();
                 data.data.forEach(item=>{const row=tbody.insertRow();row.insertCell().textContent=item.name;row.insertCell().textContent=item.is_file?'File':'Folder';row.insertCell().textContent=item.modified||'—';const action=row.insertCell();
                     const button=document.createElement(item.is_file?'a':'button');button.className='btn btn-outline-primary btn-sm';button.textContent=item.is_file?'View':'Open';
-                    if(item.is_file){button.href=item.url;button.target='_blank';button.rel='noopener';}else{button.type='button';button.addEventListener('click',()=>{history.push(path);path=item.path;page=1;load();});}action.appendChild(button);
+                    if(item.is_file){button.href=item.url;}else{button.type='button';button.addEventListener('click',()=>{history.push(path);path=item.path;page=1;load();});}action.appendChild(button);
                 });
                 if(!data.data.length){const cell=tbody.insertRow().insertCell();cell.colSpan=4;cell.textContent='No uploaded files or folders found.';}
                 document.getElementById('uploadedPath').textContent=path||'Uploaded files';document.getElementById('uploadedBack').disabled=!history.length;
@@ -367,5 +367,4 @@
     });
     </script>
     @endif
-    @include('property.history-back')
 </x-app-layout>

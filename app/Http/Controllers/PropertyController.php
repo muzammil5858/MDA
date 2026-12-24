@@ -1062,7 +1062,9 @@ private function storeAttachmentFiles(
     {
         $sectors = Sector::orderBy('name')->get(['id', 'name']);
         $headings = \App\Models\HeadingSector::with('sectors:id,name')->orderBy('name')->get(['id', 'name']);
-        return view('property.heading-sectors', compact('sectors', 'headings'));
+        $assignedIds = $headings->flatMap(fn ($heading) => $heading->sectors->pluck('id'));
+        $availableSectors = $sectors->whereNotIn('id', $assignedIds)->values();
+        return view('property.heading-sectors', compact('sectors', 'headings', 'availableSectors'));
     }
 
     public function updateHeadingSector(Request $request)

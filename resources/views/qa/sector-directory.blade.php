@@ -140,10 +140,10 @@
 
     <main class="sector-directory">
         @if(!empty($selectedHeading))
-            <a class="directory-back" data-history-back href="{{ route('sectors.directory') }}">← Back to headings</a>
+            <a class="directory-back" href="{{ route('sectors.directory') }}">← Back to headings</a>
         @endif
         @if($selectedSector)
-            <a class="directory-back" data-history-back href="{{ route('sectors.directory') }}">
+            <a class="directory-back" href="{{ route('sectors.directory', !empty($parentHeadingId) ? ['heading'=>$parentHeadingId] : []) }}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg>
                 Back to sectors
             </a>
@@ -249,7 +249,7 @@
             <section class="directory-section" data-section="sectors">
                 <div class="directory-grid">
                     @foreach($directoryCards ?? $sectors as $sector)
-                        <article data-href="{{ route('sectors.directory', [$sector->heading_card ? 'heading' : 'sector' => $sector->id]) }}"
+                        <article data-card-key="{{ $sector->heading_card ? 'heading:' : 'sector:' }}{{ $sector->id }}" @if($sector->heading_card || $sector->has_named_blocks) data-href="{{ route('sectors.directory', [$sector->heading_card ? 'heading' : 'sector' => $sector->id]) }}" @endif
                            class="directory-card {{ $sector->has_data ? 'has-data' : 'no-data-card' }}"
                            data-tp-count="{{ $sector->tp_count ?? 0 }}" data-de-count="{{ $sector->de_count ?? 0 }}" data-uf-count="{{ $sector->uf_count ?? 0 }}"
                            data-category="{{ $sector->category_label }}"
@@ -266,10 +266,10 @@
                             </div>
 
                             <div class="card-stats" title="UF = Uploaded Files · DE = Data Entry · TP = Total Properties">
-                                <div class="card-stat uf">
+                                <a class="card-stat uf" href="{{ route('sectors.uploadedFolders', ['sector'=>$sector->heading_card ? 0 : $sector->id, 'heading'=>$sector->heading_card ? $sector->id : null]) }}">
                                     <span class="stat-abbr">UF</span>
                                     <span class="stat-num"><span data-directory-uf="{{ $sector->heading_card ? 'heading:' : 'sector:' }}{{ $sector->id }}">{{ $sector->uf_count === null ? '…' : number_format($sector->uf_count) }}</span></span>
-                                </div>
+                                </a>
                                 <a href="{{ ($sector->heading_card ? route('sectors.directory', ['heading'=>$sector->id]) : route('sectors.properties', ['sector'=>$sector->id, 'block'=>0, 'all'=>1, 'completed'=>1])) }}" class="card-stat de">
                                     <span class="stat-abbr">DE</span>
                                     <span class="stat-num">{{ number_format($sector->de_count ?? 0) }}</span>
@@ -280,10 +280,12 @@
                                 </a>
                             </div>
 
+                            @if($sector->heading_card || $sector->has_named_blocks)
                             <a href="{{ route('sectors.directory', [$sector->heading_card ? 'heading' : 'sector'=>$sector->id]) }}" class="directory-card-action">
                                 {{ $sector->heading_card ? 'View sectors' : 'View sector' }}
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
                             </a>
+                            @endif
                         </article>
                     @endforeach
                 </div>
@@ -302,7 +304,7 @@
                                 <span class="directory-tag">{{ $selectedSector->name }}</span>
                             </div>
                             <div class="card-stats card-stats--block" title="UF = Uploaded Files · DE = Data Entry">
-                                <div class="card-stat uf"><span class="stat-abbr">UF</span><span class="stat-num"><span data-block-uf="{{ $block->id }}">{{ $block->uf_count === null ? '…' : number_format($block->uf_count) }}</span></span></div>
+                                <a class="card-stat uf" href="{{ route('sectors.uploadedFolders', ['sector'=>$selectedSector->id, 'block_ids'=>implode(',', $block->block_ids ?? [$block->id])]) }}"><span class="stat-abbr">UF</span><span class="stat-num"><span data-block-uf="{{ $block->id }}">{{ $block->uf_count === null ? '…' : number_format($block->uf_count) }}</span></span></a>
                                 <a class="card-stat de" href="{{ route('sectors.properties', ['sector'=>$selectedSector->id, 'block'=>$block->id, 'block_ids'=>implode(',', $block->block_ids ?? [$block->id]), 'all'=>1, 'completed'=>1]) }}"><span class="stat-abbr">DE</span><span class="stat-num">{{ number_format($block->de_count ?? 0) }}</span></a>
                             </div>
                             <a href="{{ route('sectors.properties', ['sector'=>$selectedSector->id, 'block'=>$block->id, 'block_ids'=>implode(',', $block->block_ids ?? [$block->id]), 'all'=>1]) }}" class="directory-card-action">
@@ -341,7 +343,11 @@
                         card.classList.toggle('has-data', active);
                         card.classList.toggle('no-data-card', !active);
                     });
-                    cards.sort((a, b) => Number(b.classList.contains('has-data')) - Number(a.classList.contains('has-data')));
+                    cards.sort((a, b) =>
+                        Number(b.classList.contains('has-data')) - Number(a.classList.contains('has-data'))
+                        || Number(b.dataset.ufCount || 0) - Number(a.dataset.ufCount || 0)
+                        || Number(b.dataset.tpCount || 0) - Number(a.dataset.tpCount || 0)
+                        || Number(b.dataset.deCount || 0) - Number(a.dataset.deCount || 0));
                     cards.forEach(card => grid.appendChild(card));
                 });
             }
@@ -552,7 +558,7 @@
                     if (!response.ok || response.redirected) return;
                     const fresh = new DOMParser().parseFromString(await response.text(),'text/html');
                     root.querySelectorAll('.directory-card').forEach(card => {
-                        const other = [...fresh.querySelectorAll('.directory-card')].find(item => item.getAttribute('data-href') === card.getAttribute('data-href'));
+                        const other = [...fresh.querySelectorAll('.directory-card')].find(item => (item.getAttribute('data-card-key') || item.getAttribute('data-href')) === (card.getAttribute('data-card-key') || card.getAttribute('data-href')));
                         if (!other) return;
                         card.dataset.tpCount = other.dataset.tpCount || '0';
                         card.dataset.deCount = other.dataset.deCount || '0';
@@ -579,5 +585,4 @@
             fitTags();
         });
     </script>
-    @include('property.history-back')
 </x-app-layout>

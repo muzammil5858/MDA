@@ -78,7 +78,7 @@ Route::patch('/update-sector', [PropertyController::class, 'updateSector'])->nam
 Route::get('/add-block', [PropertyController::class, 'addblock'])->name('addBlock');
 Route::post('/store-block', [PropertyController::class, 'storeBlock'])->name('storeBlock');
 Route::patch('/update-block', [PropertyController::class, 'updateBlock'])->name('updateBlock');
-Route::delete('/remove-block', [PropertyController::class, 'removeBlock'])->name('removeBlock');
+Route::delete('/remove-block', [PropertyController::class, 'removeBlock'])->name('deleteBlock');
 Route::get('/get-blocks/{sectorId}', [PropertyController::class, 'getBlocksBySector'])->name('getBlocks');
 Route::get('/get-sub-blocks/{blockId}', [PropertyController::class, 'getSubBlocks'])->name('getSubBlocks');
     Route::get('/form-detail/{id}', [PropertyController::class, 'formDetail'])->name('formDetail');
@@ -240,6 +240,7 @@ Route::middleware('auth')->group(function (){
 
 
 
+Route::get('/sector-uploaded-folders/{sector}', [QAController::class, 'sectorUploadedFolders'])->name('sectors.uploadedFolders');
 Route::get('/sector-uploaded-files/{sector}', [QAController::class, 'sectorUploadedFiles'])->name('sectors.uploadedFiles');
 Route::get('/files-on-server', [QAController::class, 'serverFiles'])->name('files.server');
 Route::get('/files-server/chart', [QAController::class, 'serverFilesBySector'])->name('files.server.chart');

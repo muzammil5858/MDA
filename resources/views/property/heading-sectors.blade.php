@@ -14,7 +14,7 @@
                     @if($errors->getBag('headingSector')->any())<div class="bm-notice error" role="alert">@foreach($errors->getBag('headingSector')->all() as $message)<div>{{ $message }}</div>@endforeach</div>@endif
                     <div class="bm-fields">
                         <div class="bm-field"><label for="heading_name">Heading name <span>*</span></label><input id="heading_name" name="heading_name" value="{{ old('heading_name') }}" placeholder="e.g. F3" maxlength="255" required></div>
-                        <div class="bm-field"><label for="heading_sector_ids">Related sectors <span>*</span></label><select id="heading_sector_ids" name="heading_sector_ids[]" multiple required>@foreach($sectors as $sector)<option value="{{ $sector->id }}" @selected(in_array($sector->id, old('heading_sector_ids', [])))>{{ $sector->name }}</option>@endforeach</select></div>
+                        <div class="bm-field"><label for="heading_sector_ids">Related sectors <span>*</span></label><select id="heading_sector_ids" name="heading_sector_ids[]" multiple required>@foreach($availableSectors as $sector)<option value="{{ $sector->id }}" @selected(in_array($sector->id, old('heading_sector_ids', [])))>{{ $sector->name }}</option>@endforeach</select></div>
                     </div>
                     <div class="bm-help"><i class="fas fa-info-circle" aria-hidden="true"></i><span>Each sector can belong to one heading. Its files and properties stay in the same sector.</span></div>
                 </div>
