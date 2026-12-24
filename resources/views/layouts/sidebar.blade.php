@@ -504,6 +504,12 @@
         <p class="nav-heading">Add Sector</p>
     </a>
 </li>
+<li class="nav-item">
+    <a href="{{ route('headingSectors') }}" class="nav-link side-item">
+        <i class="fas fa-layer-group nav-icon"></i>
+        <p class="nav-heading">Heading Sector</p>
+    </a>
+</li>
 
             </ul>
           </li>

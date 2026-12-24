@@ -29,6 +29,8 @@
 
     <style>
 
+        .property-page [hidden] { display:none !important; }
+
         .property-page label {
             font-size: 13px;
             font-weight: 600;
@@ -125,7 +127,7 @@
 
 
                                 <a href="{{ $sectorRow ? route('sectors.directory', ['sector' => $sectorRow->id]) : route('allProperties') }}"
-                                   class="btn btn-secondary btn-sm">
+                                   class="btn btn-secondary btn-sm" data-history-back>
 
                                     <i class="fa fa-arrow-left"></i>
                                     Back
@@ -199,7 +201,14 @@
                                 PROPERTY TABLE
                             ================================================== --}}
 
-                            <div class="table-responsive">
+                            @if($sectorRow)
+                            <section id="uploadedFilesPanel" hidden>
+                                <div class="d-flex align-items-center flex-wrap mb-3" style="gap:10px"><button type="button" id="uploadedBack" class="btn btn-outline-secondary btn-sm">Back</button><span id="uploadedPath" class="text-muted" style="overflow-wrap:anywhere"></span></div>
+                                <div class="table-responsive"><table class="table table-bordered table-striped"><thead><tr><th>Name</th><th>Type</th><th>Last modified</th><th>Action</th></tr></thead><tbody id="uploadedRows"></tbody></table></div>
+                                <div class="d-flex align-items-center justify-content-between"><button type="button" id="uploadedPrevious" class="btn btn-outline-secondary btn-sm">Previous</button><span id="uploadedPage"></span><button type="button" id="uploadedNext" class="btn btn-outline-secondary btn-sm">Next</button></div>
+                            </section>
+                            @endif
+                            <div class="table-responsive" id="propertyEntriesPanel">
 
                                 <table id="example1"
                                        class="table table-bordered table-striped text-center">
@@ -272,9 +281,9 @@
         JAVASCRIPT LIBRARIES
     ========================================================== --}}
 
-    <script src="{{ asset('plugins/jquery/jquery.min.js') }}"></script>
 
-    <script src="{{ asset('plugins/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
+
+
 
     <script src="{{ asset('plugins/datatables/jquery.dataTables.min.js') }}"></script>
 
@@ -284,7 +293,7 @@
 
     <script src="{{ asset('plugins/datatables-responsive/js/responsive.bootstrap4.min.js') }}"></script>
 
-    <script src="{{ asset('dist/js/adminlte.min.js') }}"></script>
+
 
 
     {{-- =========================================================
@@ -297,193 +306,12 @@
         $(function () {
 
 
-            /*
-            |--------------------------------------------------------------------------
-            | Get Plot Number
-            |--------------------------------------------------------------------------
-            |
-            | Converts:
-            |
-            | 1       -> number 1, suffix ''
-            | 1-A     -> number 1, suffix 'A'
-            | 1-G     -> number 1, suffix 'G'
-            | 10      -> number 10, suffix ''
-            | 103-A   -> number 103, suffix 'A'
-            |
-            |--------------------------------------------------------------------------
-            */
-
-            function getPlotValue(data) {
-
-                // Remove any HTML
-                data = $('<div>')
-                    .html(data)
-                    .text()
-                    .trim();
-
-
-                // Empty / N/A
-                if (
-                    !data ||
-                    data.toUpperCase() === 'N/A'
-                ) {
-
-                    return {
-
-                        number: Number.MAX_SAFE_INTEGER,
-
-                        suffix: ''
-
-                    };
-
-                }
-
-
-                /*
-                |--------------------------------------------------------------------------
-                | Match Plot Number
-                |--------------------------------------------------------------------------
-                */
-
-                let match =
-                    data.match(/^(\d+)(?:-(.*))?$/);
-
-
-                if (match) {
-
-                    return {
-
-                        number: parseInt(
-                            match[1],
-                            10
-                        ),
-
-                        suffix: match[2]
-                            ? match[2].toUpperCase()
-                            : ''
-
-                    };
-
-                }
-
-
-                /*
-                |--------------------------------------------------------------------------
-                | Unknown format
-                |--------------------------------------------------------------------------
-                */
-
-                return {
-
-                    number: Number.MAX_SAFE_INTEGER,
-
-                    suffix: data.toUpperCase()
-
-                };
-
-            }
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Natural Plot Sorting
-            |--------------------------------------------------------------------------
-            */
-
-            $.fn.dataTable.ext.type.order['plot-natural-asc'] =
-                function (a, b) {
-
-
-                    let plotA =
-                        getPlotValue(a);
-
-
-                    let plotB =
-                        getPlotValue(b);
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Compare numeric part
-                    |--------------------------------------------------------------------------
-                    */
-
-                    if (
-                        plotA.number !==
-                        plotB.number
-                    ) {
-
-                        return (
-                            plotA.number -
-                            plotB.number
-                        );
-
-                    }
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Plain number comes before suffix
-                    |--------------------------------------------------------------------------
-                    |
-                    | Example:
-                    |
-                    | 1
-                    | 1-A
-                    | 1-G
-                    |
-                    |--------------------------------------------------------------------------
-                    */
-
-                    if (
-                        plotA.suffix === '' &&
-                        plotB.suffix !== ''
-                    ) {
-
-                        return -1;
-
-                    }
-
-
-                    if (
-                        plotA.suffix !== '' &&
-                        plotB.suffix === ''
-                    ) {
-
-                        return 1;
-
-                    }
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Compare suffix
-                    |--------------------------------------------------------------------------
-                    |
-                    | A -> B -> C -> G
-                    |--------------------------------------------------------------------------
-                    */
-
-                    return plotA.suffix.localeCompare(
-                        plotB.suffix,
-                        undefined,
-                        {
-                            numeric: true,
-                            sensitivity: 'base'
-                        }
-                    );
-
-                };
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | DataTable
-            |--------------------------------------------------------------------------
-            */
-
             const safe = $.fn.dataTable.render.text();
+            const initialPage = @json($initialPage);
             const table = $('#example1').DataTable({
+                data:initialPage.data,
+                deferLoading:[initialPage.recordsFiltered, initialPage.recordsTotal],
+                deferRender:true,
                 processing:true, serverSide:true, responsive:true, autoWidth:false,
                 pageLength:25, lengthMenu:[10,25,50,100], searchDelay:400,
                 order:[[3,'asc']],
@@ -507,425 +335,37 @@
     </script>
 
 
-    {{-- =========================================================
-        SECTOR / BLOCK / SUB BLOCK DROPDOWNS
-    ========================================================== --}}
 
+    @if($sectorRow)
     <script>
-
-        (function () {
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Data from Laravel
-            |--------------------------------------------------------------------------
-            */
-
-            const sectors =
-                @json($sectors);
-
-            const blocks =
-                @json($blocks);
-
-            const subBlocks =
-                @json($subBlocks);
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Elements
-            |--------------------------------------------------------------------------
-            */
-
-            const selSector =
-                document.getElementById(
-                    'sector_id'
-                );
-
-            const selBlock =
-                document.getElementById(
-                    'block_id'
-                );
-
-            const selSubBlock =
-                document.getElementById(
-                    'sub_block_id'
-                );
-
-
-            const form =
-                document.getElementById(
-                    'propertyFilterForm'
-                );
-
-            if (!selSector || !selBlock || !selSubBlock || !form) return;
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Selected values
-            |--------------------------------------------------------------------------
-            */
-
-            const selectedSector =
-                @json($sectorRow?->id);
-
-            const selectedBlock =
-                @json($blockRow?->id);
-
-            const selectedSubBlock =
-                @json(request('sub_block_id'));
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Fill Select
-            |--------------------------------------------------------------------------
-            */
-
-            function fillSelect(
-                select,
-                items,
-                parentKey,
-                parentValue,
-                selectedValue,
-                placeholder
-            ) {
-
-
-                select.innerHTML = '';
-
-
-                /*
-                |--------------------------------------------------------------------------
-                | Placeholder
-                |--------------------------------------------------------------------------
-                */
-
-                select.add(
-                    new Option(
-                        placeholder,
-                        ''
-                    )
-                );
-
-
-                /*
-                |--------------------------------------------------------------------------
-                | Filter items
-                |--------------------------------------------------------------------------
-                */
-
-                items
-                    .filter(function (item) {
-
-
-                        if (
-                            !parentKey ||
-                            !parentValue
-                        ) {
-
-                            return true;
-
-                        }
-
-
-                        return String(
-                            item[parentKey]
-                        ) === String(
-                            parentValue
-                        );
-
-                    })
-                    .forEach(function (item) {
-
-
-                        const option =
-                            new Option(
-                                item.name,
-                                item.id
-                            );
-
-
-                        /*
-                        |--------------------------------------------------------------------------
-                        | Select current value
-                        |--------------------------------------------------------------------------
-                        */
-
-                        if (
-                            String(item.id) ===
-                            String(selectedValue)
-                        ) {
-
-                            option.selected =
-                                true;
-
-                        }
-
-
-                        select.add(option);
-
-                    });
-
-            }
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Sub Blocks For Current Selection
-            |--------------------------------------------------------------------------
-            |
-            | Block selected   -> sub blocks of that block
-            | Only sector      -> sub blocks of all blocks in that sector
-            | Nothing selected -> all sub blocks
-            |
-            */
-
-            function availableSubBlocks(sectorId, blockId) {
-
-                if (blockId || !sectorId) {
-                    return subBlocks;
-                }
-
-                const blockIds = blocks
-                    .filter(function (block) {
-                        return String(block.sector_id) === String(sectorId);
-                    })
-                    .map(function (block) {
-                        return String(block.id);
-                    });
-
-                return subBlocks.filter(function (subBlock) {
-                    return blockIds.includes(String(subBlock.block_id));
+    document.addEventListener('DOMContentLoaded', function () {
+        const entries=document.getElementById('propertyEntriesPanel'), files=document.getElementById('uploadedFilesPanel');
+        const tbody=document.getElementById('uploadedRows');
+        let path='', page=1, history=[], loaded=false, pending;
+        const blocks=new URL(location.href).searchParams.get('block_ids') || @json($blockRow ? (string) $blockRow->id : '');
+        async function load() {
+            if(pending) pending.abort(); pending=new AbortController();
+            tbody.replaceChildren();const loading=tbody.insertRow().insertCell();loading.colSpan=4;loading.textContent='Loading files…';
+            const url=new URL(@json(route('sectors.uploadedFiles',['sector'=>$sectorRow->id])));url.searchParams.set('path',path);url.searchParams.set('page',page);if(blocks)url.searchParams.set('block_ids',blocks);
+            try {
+                const response=await fetch(url,{signal:pending.signal,headers:{Accept:'application/json'}});if(!response.ok)throw new Error();
+                const data=await response.json();tbody.replaceChildren();
+                data.data.forEach(item=>{const row=tbody.insertRow();row.insertCell().textContent=item.name;row.insertCell().textContent=item.is_file?'File':'Folder';row.insertCell().textContent=item.modified||'—';const action=row.insertCell();
+                    const button=document.createElement(item.is_file?'a':'button');button.className='btn btn-outline-primary btn-sm';button.textContent=item.is_file?'View':'Open';
+                    if(item.is_file){button.href=item.url;button.target='_blank';button.rel='noopener';}else{button.type='button';button.addEventListener('click',()=>{history.push(path);path=item.path;page=1;load();});}action.appendChild(button);
                 });
-
-            }
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Initial Sector
-            |--------------------------------------------------------------------------
-            */
-
-            fillSelect(
-
-                selSector,
-
-                sectors,
-
-                null,
-
-                null,
-
-                selectedSector,
-
-                'All Sectors'
-
-            );
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Initial Block
-            |--------------------------------------------------------------------------
-            */
-
-            fillSelect(
-
-                selBlock,
-
-                blocks,
-
-                'sector_id',
-
-                selectedSector,
-
-                selectedBlock,
-
-                'All Blocks'
-
-            );
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Initial Sub Block
-            |--------------------------------------------------------------------------
-            */
-
-            fillSelect(
-
-                selSubBlock,
-
-                availableSubBlocks(selectedSector, selectedBlock),
-
-                'block_id',
-
-                selectedBlock,
-
-                selectedSubBlock,
-
-                'All Sub Blocks'
-
-            );
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Sector Change
-            |--------------------------------------------------------------------------
-            */
-
-            selSector.addEventListener(
-                'change',
-                function () {
-
-
-                    const sectorId =
-                        this.value;
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Reload Blocks
-                    |--------------------------------------------------------------------------
-                    */
-
-                    fillSelect(
-
-                        selBlock,
-
-                        blocks,
-
-                        'sector_id',
-
-                        sectorId,
-
-                        '',
-
-                        'All Blocks'
-
-                    );
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Clear Sub Blocks
-                    |--------------------------------------------------------------------------
-                    */
-
-                    fillSelect(
-
-                        selSubBlock,
-
-                        availableSubBlocks(sectorId, ''),
-
-                        'block_id',
-
-                        '',
-
-                        '',
-
-                        'All Sub Blocks'
-
-                    );
-
-                }
-            );
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Block Change
-            |--------------------------------------------------------------------------
-            */
-
-            selBlock.addEventListener(
-                'change',
-                function () {
-
-
-                    const blockId =
-                        this.value;
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Load Sub Blocks
-                    |--------------------------------------------------------------------------
-                    */
-
-                    fillSelect(
-
-                        selSubBlock,
-
-                        availableSubBlocks(selSector.value, blockId),
-
-                        'block_id',
-
-                        blockId,
-
-                        '',
-
-                        'All Sub Blocks'
-
-                    );
-
-                }
-            );
-
-
-            /*
-            |--------------------------------------------------------------------------
-            | Form Submit
-            |--------------------------------------------------------------------------
-            */
-
-            form.addEventListener(
-                'submit',
-                function () {
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Nothing selected = 0 = show all
-                    |--------------------------------------------------------------------------
-                    */
-
-                    const sectorId =
-                        selSector.value || 0;
-
-                    const blockId =
-                        selBlock.value || 0;
-
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Build Route
-                    |--------------------------------------------------------------------------
-                    |
-                    | /properties/sectors/{sector}/blocks/{block}/properties
-                    |
-                    |--------------------------------------------------------------------------
-                    */
-
-                    form.action =
-                        "{{ url('/properties/sectors') }}/" +
-                        sectorId +
-                        "/blocks/" +
-                        blockId +
-                        "/properties";
-
-                }
-
-            );
-
-        })();
-
+                if(!data.data.length){const cell=tbody.insertRow().insertCell();cell.colSpan=4;cell.textContent='No uploaded files or folders found.';}
+                document.getElementById('uploadedPath').textContent=path||'Uploaded files';document.getElementById('uploadedBack').disabled=!history.length;
+                document.getElementById('uploadedPrevious').disabled=page<=1;document.getElementById('uploadedNext').disabled=page*25>=data.total;document.getElementById('uploadedPage').textContent='Page '+page;loaded=true;
+            }catch(error){if(error.name==='AbortError')return;tbody.replaceChildren();const cell=tbody.insertRow().insertCell();cell.colSpan=4;cell.textContent='Could not load files. Please try again.';}
+        }
+        function show(uploaded){entries.hidden=uploaded;files.hidden=!uploaded;if(uploaded&&!loaded)load();}
+        document.getElementById('uploadedBack').addEventListener('click',()=>{path=history.pop()||'';page=1;load();});
+        document.getElementById('uploadedPrevious').addEventListener('click',()=>{if(page>1){page--;load();}});
+        document.getElementById('uploadedNext').addEventListener('click',()=>{page++;load();});
+        if(@json($initialPage['recordsTotal'])===0)show(true);
+    });
     </script>
-
-
+    @endif
+    @include('property.history-back')
 </x-app-layout>

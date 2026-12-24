@@ -1055,13 +1055,49 @@ private function storeAttachmentFiles(
     public function addSector()
     {
         $sectors = Sector::orderBy('name')->get(['id', 'name']);
+        return view('property.add_sector', compact('sectors'));
+    }
 
-        $blocks = Block::with('sector:id,name')
-            ->orderBy('sector_id')
-            ->orderBy('name')
-            ->get(['id', 'sector_id', 'name']);
+    public function headingSectors()
+    {
+        $sectors = Sector::orderBy('name')->get(['id', 'name']);
+        $headings = \App\Models\HeadingSector::with('sectors:id,name')->orderBy('name')->get(['id', 'name']);
+        return view('property.heading-sectors', compact('sectors', 'headings'));
+    }
 
-        return view('property.add_sector', compact('sectors', 'blocks'));
+    public function updateHeadingSector(Request $request)
+    {
+        $request->merge(['rename_heading_name' => trim((string) $request->input('rename_heading_name'))]);
+        $data = $request->validateWithBag('renameHeading', [
+            'rename_heading_id' => 'required|integer|exists:heading_sectors,id',
+            'rename_heading_name' => ['required', 'string', 'max:255',
+                \Illuminate\Validation\Rule::unique('heading_sectors', 'name')->ignore((int) $request->input('rename_heading_id'))],
+            'rename_heading_sector_ids' => 'required|array|min:1',
+            'rename_heading_sector_ids.*' => ['required', 'integer', 'distinct', 'exists:sectors,id',
+                \Illuminate\Validation\Rule::unique('heading_sector_sector', 'sector_id')
+                    ->where(fn ($q) => $q->where('heading_sector_id', '!=', (int) $request->input('rename_heading_id')))],
+        ]);
+        DB::transaction(function () use ($data) {
+            $heading = \App\Models\HeadingSector::findOrFail($data['rename_heading_id']);
+            $heading->update(['name' => $data['rename_heading_name']]);
+            $heading->sectors()->sync($data['rename_heading_sector_ids']);
+        });
+        return redirect()->route('headingSectors')->with('success', 'Heading and related sectors updated successfully.');
+    }
+
+    public function storeHeadingSector(Request $request)
+    {
+        $request->merge(['heading_name' => trim((string) $request->input('heading_name'))]);
+        $data = $request->validateWithBag('headingSector', [
+            'heading_name' => 'required|string|max:255|unique:heading_sectors,name',
+            'heading_sector_ids' => 'required|array|min:1',
+            'heading_sector_ids.*' => 'required|integer|distinct|exists:sectors,id|unique:heading_sector_sector,sector_id',
+        ]);
+        DB::transaction(function () use ($data) {
+            $heading = \App\Models\HeadingSector::create(['name' => $data['heading_name']]);
+            $heading->sectors()->attach($data['heading_sector_ids']);
+        });
+        return redirect()->route('headingSectors')->with('success', 'Heading sector created successfully.');
     }
 
     public function updateSector(Request $request)
@@ -1337,10 +1373,13 @@ if (!$request->boolean('all')) {
     // Get Properties
     $data = collect();
 
-    // Dropdown Data
-    $sectors = Sector::orderBy('name')->get();
-    $blocks = Block::orderBy('name')->get();
-    $subBlocks = SubBlock::orderBy('name')->get();
+    // This screen has no location dropdowns; do not load every sector/block/sub-block.
+    // Deliver the first bounded page with HTML, avoiding a second browser round-trip.
+    $initialRequest = Request::create($request->url(), 'GET', array_merge($request->query(), [
+        'draw' => 1, 'start' => 0, 'length' => 25,
+        'search' => ['value' => ''], 'order' => [['column' => 3, 'dir' => 'asc']],
+    ]));
+    $initialPage = $this->propertiesFiltered($initialRequest, $sector, $block)->getData(true);
 
     // Selected Rows
     $sectorRow = null;
@@ -1348,27 +1387,25 @@ if (!$request->boolean('all')) {
     $subBlockRow = null;
 
     if (!empty($sector)) {
-        $sectorRow = Sector::find($sector);
+        $sectorRow = Sector::select('id', 'name')->find($sector);
     }
 
     if (!empty($block)) {
-        $blockRow = Block::find($block);
+        $blockRow = Block::select('id', 'sector_id', 'name')->find($block);
         if (!$sectorRow && $blockRow) {
             $sectorRow = $blockRow->sector;
         }
     }
 
     if ($request->filled('sub_block_id')) {
-        $subBlockRow = SubBlock::find($request->sub_block_id);
+        $subBlockRow = SubBlock::select('id', 'name')->find($request->sub_block_id);
     }
 
     return view(
         'property.properties',
         compact(
             'data',
-            'sectors',
-            'blocks',
-            'subBlocks',
+            'initialPage',
             'sectorRow',
             'blockRow',
             'subBlockRow'

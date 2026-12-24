@@ -1002,23 +1002,120 @@ class QAController extends Controller
 
     // In QAController.php - Add this method for paginated sector-wise detail
     // In QAController.php - Add this method for paginated sector-wise detail
+    private function uploadFolderKey(string $name): string
+    {
+        return strtolower(preg_replace('/[^a-z0-9]/i', '', $name));
+    }
+
+    private function sectorUploadPrefixes($sector): array
+    {
+        $prefixes = [[$this->uploadFolderKey($sector->name)]];
+        if (preg_match('/^g1part(?:y)?(i{1,3}|[123])$/', $prefixes[0][0], $match)) {
+            $part = ['i'=>'1', 'ii'=>'2', 'iii'=>'3'][$match[1]] ?? $match[1];
+            $prefixes[] = ['g1', $part];
+        }
+        return $prefixes;
+    }
+
+    private function directoryUploadedTotals($sectors, $files): array
+    {
+        $prefixes = []; $documents = [];
+        foreach ($sectors as $sector) foreach ($this->sectorUploadPrefixes($sector) as $prefix) {
+            $prefixes[implode('/', $prefix)][] = $sector->id;
+        }
+        foreach ($files as $file) {
+            if (empty($file['is_doc'])) continue;
+            $parts = explode('/', str_replace('\\', '/', $file['path']));
+            if (strtolower($parts[0] ?? '') === 'mda') array_shift($parts);
+            $first = $this->uploadFolderKey($parts[0] ?? '');
+            $second = $first . '/' . $this->uploadFolderKey($parts[1] ?? '');
+            foreach ($prefixes[$second] ?? $prefixes[$first] ?? [] as $id) $documents[$id][$file['doc_key']] = true;
+        }
+        return array_map('count', $documents);
+    }
+
     private function sectorBlockFileCounts($sector): array
     {
-        $counts = [];
-        $key = fn ($name) => strtolower(trim(preg_replace('/[^A-Za-z0-9_\-]/', '_', trim((string) $name)), '_'));
+        $counts = []; $all = []; $partAlias = false;
+        $prefixes = $this->sectorUploadPrefixes($sector);
         foreach ($this->serverInventory()['files'] as $file) {
             if (empty($file['is_doc'])) continue;
             $parts = explode('/', str_replace('\\', '/', $file['path']));
             if (strtolower($parts[0] ?? '') === 'mda') array_shift($parts);
-            if (count($parts) < 3 || $key($parts[0]) !== $key($sector->name)) continue;
-            $counts[$key($parts[1])][$file['doc_key']] = true;
+            foreach ($prefixes as $prefix) {
+                $keys = array_map(fn ($part) => $this->uploadFolderKey($part), array_slice($parts, 0, count($prefix)));
+                if ($keys !== $prefix) continue;
+                $all[$file['doc_key']] = true;
+                $partAlias = $partAlias || count($prefix) === 2;
+                $blockKey = $this->uploadFolderKey($parts[count($prefix)] ?? '');
+                $counts[$blockKey][$file['doc_key']] = true;
+                break;
+            }
         }
-        return $sector->blocks->mapWithKeys(fn ($block) => [$block->id => count($counts[$key($block->name)] ?? [])])->all();
+        return $sector->blocks->mapWithKeys(function ($block) use ($counts, $all, $partAlias) {
+            $key = $this->uploadFolderKey($block->name);
+            return [$block->id => $partAlias && $key === 'na' ? count($all) : count($counts[$key] ?? [])];
+        })->all();
+    }
+
+    public function sectorUploadedFiles(Request $request, $sector)
+    {
+        $data = $request->validate([
+            'path'=>'nullable|string|max:2048', 'block_ids'=>['nullable','string','max:2000','regex:/^\d+(,\d+)*$/'],
+            'page'=>'nullable|integer|min:1',
+        ]);
+        $allowed = $this->getUserSectorIds();
+        $sector = \App\Models\Sector::when($allowed, fn ($q) => $q->whereIn('id', $allowed))->findOrFail($sector);
+        $prefixes = $this->sectorUploadPrefixes($sector);
+        $blockNames = [];
+        if (!empty($data['block_ids'])) {
+            $ids = array_map('intval', explode(',', $data['block_ids']));
+            $blocks = Block::whereIn('id', $ids)->where(function ($q) use ($sector) {
+                $q->where('sector_id', $sector->id)->orWhereIn('id', Property::where('sector_id', $sector->id)->select('block_id'));
+            })->get();
+            abort_if($blocks->count() !== count(array_unique($ids)), 422);
+            foreach ($blocks as $block) $blockNames[] = $this->uploadFolderKey($block->name);
+            if (array_intersect($blockNames, ['na', '', 'null', 'none'])) $blockNames = [];
+        }
+        $path = trim($data['path'] ?? '', '/');
+        abort_if(str_contains($path, '..') || str_contains($path, '\\'), 422);
+        $inventory = $this->serverInventory();
+        $rows = []; $validPath = $path === '';
+        foreach ($inventory['folders']->concat($inventory['files']->filter(fn ($file) => !empty($file['is_file']))) as $item) {
+            $parts = explode('/', str_replace('\\', '/', $item['path']));
+            if (strtolower($parts[0] ?? '') === 'mda') array_shift($parts);
+            $matched = false;
+            foreach ($prefixes as $prefix) {
+                if (array_map(fn ($part) => $this->uploadFolderKey($part), array_slice($parts,0,count($prefix))) !== $prefix) continue;
+                $tail = array_slice($parts, count($prefix));
+                if ($blockNames) {
+                    if (!in_array($this->uploadFolderKey($tail[0] ?? ''), $blockNames, true)) continue;
+                    array_shift($tail);
+                }
+                $matched = true; break;
+            }
+            if (!$matched) continue;
+            $itemPath = str_replace('\\', '/', $item['path']);
+            if ($itemPath === $path) $validPath = true;
+            if ($path !== '') {
+                if (!str_starts_with($itemPath, $path . '/')) continue;
+                $relative = substr($itemPath, strlen($path) + 1);
+            } else $relative = implode('/', $tail);
+            if ($relative === '' || str_contains($relative, '/')) continue;
+            $isFile = !empty($item['is_file']);
+            $rows[$itemPath] = ['name'=>$item['name'], 'path'=>$itemPath, 'is_file'=>$isFile,
+                'url'=>$isFile ? asset('storage/' . implode('/', array_map('rawurlencode', explode('/', $itemPath)))) : null,
+                'modified'=>$item['modified'] ?? null];
+        }
+        abort_unless($validPath, 404);
+        $rows = collect($rows)->sort(fn ($a,$b) => ($a['is_file'] <=> $b['is_file']) ?: strnatcasecmp($a['name'],$b['name']))->values();
+        $page = (int) ($data['page'] ?? 1);
+        return response()->json(['data'=>$rows->forPage($page,25)->values(), 'total'=>$rows->count(), 'page'=>$page, 'path'=>$path]);
     }
 
     public function sectorDirectory(Request $request)
     {
-        $validated = $request->validate(['sector' => 'nullable|integer|min:1']);
+        $validated = $request->validate(['sector' => 'nullable|integer|min:1', 'heading' => 'nullable|integer|min:1']);
         $allowedSectorIds = $this->getUserSectorIds();
 
         // Opening a sector needs only its blocks, not the whole directory or disk scan.
@@ -1037,6 +1134,10 @@ class QAController extends Controller
                 ->orderByDesc('properties_count')->orderBy('name')->get());
             if ($request->boolean('counts')) {
                 return response()->json(['blocks' => $this->sectorBlockFileCounts($selectedSector)]);
+            }
+            $namedBlocks = $selectedSector->blocks->reject(fn ($block) => in_array($this->uploadFolderKey($block->name), ['', 'na', 'null', 'none'], true));
+            if ($namedBlocks->isEmpty()) {
+                return redirect()->route('sectors.properties', ['sector'=>$selectedSector->id, 'block'=>0, 'all'=>1]);
             }
             $entries = DB::table('attchements')->join('properties','properties.id','=','attchements.property_id')
                 ->where('properties.sector_id', $selectedSector->id)->whereNotNull('attchements.entry_date')
@@ -1067,8 +1168,7 @@ class QAController extends Controller
         $sectors = \App\Models\Sector::query()
             ->when($allowedSectorIds, fn ($q) => $q->whereIn('id', $allowedSectorIds))
             ->with([
-                'blocks' => fn ($q) => $q->withCount(['properties' => fn ($properties) => $properties->whereColumn('properties.sector_id', 'blocks.sector_id')])
-                    ->with(['subBlocks' => fn ($sq) => $sq->orderBy('name')])
+                'blocks' => fn ($q) => $q->select('id', 'sector_id', 'name')->with(['subBlocks' => fn ($sq) => $sq->orderBy('name')])
                     ->orderBy('name'),
             ])
             ->orderBy('name')
@@ -1092,34 +1192,19 @@ class QAController extends Controller
             ->pluck('total', 'sector_id')
             ->toArray();
 
-        $deByBlock = DB::table('attchements')
-            ->join('properties', 'attchements.property_id', '=', 'properties.id')
-            ->whereNotNull('attchements.entry_date')
-            ->when($allowedSectorIds, fn ($q) => $q->whereIn('properties.sector_id', $allowedSectorIds))
-            ->select('properties.sector_id', 'properties.block_id', DB::raw('COUNT(DISTINCT properties.id) as total'))
-            ->groupBy('properties.sector_id', 'properties.block_id')->get()
-            ->mapWithKeys(fn ($row) => [$row->sector_id . '/' . $row->block_id => (int) $row->total]);
+        $deByBlock = collect(); // Block totals are loaded only when opening a sector.
         $ufByBlockPath = [];
         $folderKey = fn ($name) => strtolower(trim(preg_replace('/[^A-Za-z0-9_\-]/', '_', trim((string) $name)), '_'));
 
         // UF: files on server per sector
         $ufBySectorName = [];
-        $totalServerFiles = 0;
+        $totalServerFiles = null;
+        $loadUploadedCounts = $request->boolean('counts');
         try {
+            if ($loadUploadedCounts) {
             $inventory = $this->serverInventory();
             $totalServerFiles = $this->countDocuments($inventory['files']);
-            $docFiles = $inventory['files']->where('is_doc', true);
-            foreach ($docFiles as $file) {
-                $parts = explode('/', str_replace('\\', '/', $file['path']));
-                if (strtolower($parts[0] ?? '') === 'mda') array_shift($parts);
-                if (count($parts) < 3) continue;
-                $key = $folderKey($parts[0]) . '/' . $folderKey($parts[1]);
-                $ufByBlockPath[$key][$file['doc_key']] = true;
-            }
-            $groupedByName = $docFiles->groupBy('sector');
-            foreach ($sectors as $sector) {
-                $sectorFiles = $groupedByName->get($sector->name, collect());
-                $ufBySectorName[$sector->id] = $this->countDocuments($sectorFiles);
+            $ufBySectorName = $this->directoryUploadedTotals($sectors, $inventory['files']);
             }
         } catch (\Throwable $e) {
             \Log::warning('sectorDirectory serverInventory failed: ' . $e->getMessage());
@@ -1138,10 +1223,10 @@ class QAController extends Controller
             return 'Other sectors';
         };
 
-        $sectors->each(function ($sector) use ($tpBySector, $deBySector, $ufBySectorName, $category) {
+        $sectors->each(function ($sector) use ($tpBySector, $deBySector, $ufBySectorName, $category, $loadUploadedCounts) {
             $sector->tp_count = (int) ($tpBySector[$sector->id] ?? 0);
             $sector->de_count = (int) ($deBySector[$sector->id] ?? 0);
-            $sector->uf_count = (int) ($ufBySectorName[$sector->id] ?? 0);
+            $sector->uf_count = $loadUploadedCounts ? (int) ($ufBySectorName[$sector->id] ?? 0) : null;
             $sector->has_data = ($sector->tp_count > 0 || $sector->de_count > 0 || $sector->uf_count > 0);
             $sector->category_label = $category($sector);
         });
@@ -1215,12 +1300,51 @@ class QAController extends Controller
             'sectors_without_data'  => $sectors->where('has_data', false)->count(),
         ];
 
+        $selectedHeading = null;
+        $directoryCards = collect();
+        if (\Illuminate\Support\Facades\Schema::hasTable('heading_sectors')) {
+            $headings = \App\Models\HeadingSector::with('sectors:id,name')->orderBy('name')->get();
+            if (isset($validated['heading'])) {
+                $selectedHeading = $headings->firstWhere('id', (int) $validated['heading']);
+                abort_unless($selectedHeading, 404);
+                $directoryCards = $sectors->whereIn('id', $selectedHeading->sectors->pluck('id'))->values();
+                if ($allowedSectorIds) abort_if($directoryCards->isEmpty(), 403);
+            } else {
+                $groupedIds = collect();
+                $headingCards = collect();
+                foreach ($headings as $heading) {
+                    $children = $sectors->whereIn('id', $heading->sectors->pluck('id'));
+                    if ($children->isEmpty()) continue;
+                    $groupedIds = $groupedIds->merge($children->pluck('id'));
+                    $card = new \App\Models\Sector;
+                    $card->forceFill(['id' => $heading->id, 'name' => $heading->name,
+                        'heading_card' => true, 'category_label' => 'Other sectors',
+                        'uf_count' => $loadUploadedCounts ? (int) $children->sum('uf_count') : null,
+                        'de_count' => (int) $children->sum('de_count'),
+                        'tp_count' => (int) $children->sum('tp_count')]);
+                    $card->has_data = $card->uf_count > 0 || $card->de_count > 0 || $card->tp_count > 0;
+                    $card->setRelation('blocks', $children->values());
+                    $headingCards->push($card);
+                }
+                $directoryCards = $headingCards->values();
+            }
+        }
+
+        if ($loadUploadedCounts) {
+            return response()->json([
+                'total' => $totalServerFiles,
+                'cards' => $directoryCards->mapWithKeys(fn ($card) => [
+                    ($card->heading_card ? 'heading:' : 'sector:') . $card->id => $card->uf_count,
+                ]),
+            ]);
+        }
+
         return view('qa.sector-directory', compact(
             'sectors',
             'selectedSector',
             'sectorTree',
             'summary',
-            'categoryCards'
+            'categoryCards', 'directoryCards', 'selectedHeading'
         ));
     }
 
@@ -1748,6 +1872,12 @@ class QAController extends Controller
             $sectorFolders[strtolower($folder)] = $sector;
         }
 
+        $uploadSectors = []; $uploadParents = [];
+        foreach ($sectors as $sector) foreach ($this->sectorUploadPrefixes($sector) as $prefix) {
+            $uploadSectors[implode('/', $prefix)] = $sector;
+            if (count($prefix) > 1) $uploadParents[$prefix[0]] = true;
+        }
+
         $root = realpath(storage_path('app/public'));
         $files = collect();
         $folders = collect();
@@ -1791,8 +1921,13 @@ class QAController extends Controller
             $path = substr($entry->getPathname(), strlen($root) + 1);
             $parts = explode(DIRECTORY_SEPARATOR, $path);
             $sectorFolder = $parts[0] === 'MDA' ? ($parts[1] ?? '') : $parts[0];
-            $sector = $sectorFolders[strtolower($sectorFolder)] ?? null;
-            if ($allowedSectorIds && $sector === null && !($path === 'MDA' && $entry->isDir())) {
+            $lookupParts = $parts;
+            if (strtolower($lookupParts[0] ?? '') === 'mda') array_shift($lookupParts);
+            $firstKey = $this->uploadFolderKey($lookupParts[0] ?? '');
+            $secondKey = $firstKey . '/' . $this->uploadFolderKey($lookupParts[1] ?? '');
+            $sector = $uploadSectors[$secondKey] ?? $uploadSectors[$firstKey] ?? $sectorFolders[strtolower($sectorFolder)] ?? null;
+            $aliasParent = count($lookupParts) === 1 && isset($uploadParents[$firstKey]) && $entry->isDir();
+            if ($allowedSectorIds && $sector === null && !$aliasParent && !(strtolower($path) === 'mda' && $entry->isDir())) {
                 continue;
             }
             $record = [

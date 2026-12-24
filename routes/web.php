@@ -64,6 +64,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/submit-form', [PropertyController::class, 'store'])->name('formSubmission');
 Route::get('/add-sector', [PropertyController::class, 'addSector'])->name('addSector');
 Route::post('/store-sector', [PropertyController::class, 'storeSector'])->name('storeSector');
+Route::get('/heading-sectors', [PropertyController::class, 'headingSectors'])->name('headingSectors');
+Route::post('/heading-sectors', [PropertyController::class, 'storeHeadingSector'])->name('storeHeadingSector');
+Route::patch('/heading-sectors', [PropertyController::class, 'updateHeadingSector'])->name('updateHeadingSector');
 Route::patch('/update-sector', [PropertyController::class, 'updateSector'])->name('updateSector');
     Route::get('/form-list', [PropertyController::class, 'formList'])->name('formList');
     Route::get('/form-list', [PropertyController::class, 'formList'])->name('formList');
@@ -237,6 +240,7 @@ Route::middleware('auth')->group(function (){
 
 
 
+Route::get('/sector-uploaded-files/{sector}', [QAController::class, 'sectorUploadedFiles'])->name('sectors.uploadedFiles');
 Route::get('/files-on-server', [QAController::class, 'serverFiles'])->name('files.server');
 Route::get('/files-server/chart', [QAController::class, 'serverFilesBySector'])->name('files.server.chart');
 Route::post('/files-on-server/sectors', [QAController::class, 'saveServerSectors'])->name('files.server.sectors');
