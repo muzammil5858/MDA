@@ -692,8 +692,8 @@
                     <p class="panel__sub">Sector, block and plot folders</p>
                 </div>
                 <div class="headline-stats">
-                    <div><strong data-bind="filesTotal">{{ $serverFilesCount }}</strong><span>Plot Folders</span></div>
-                    <div><strong>{{ $plotFilesCount }}</strong><span>Plot Files</span></div>
+                    <div><strong data-bind="filesTotal">{{ $serverFilesCount }}</strong><span>Document folders</span></div>
+                    <div><strong data-bind="serverActualFiles">{{ $plotFilesCount }}</strong><span>Files</span></div>
                     <div><strong data-bind="serverToday">{{ $serverTodayCount }}</strong><span>Today</span></div>
                     <button type="button" class="ui-btn ui-btn--sm" id="openEmptyDocModal">Missing PD ({{ count($emptyDocFolders) }})</button>
                     <button type="button" class="ui-btn ui-btn--sm" id="closeServerPanel">Close</button>
@@ -724,7 +724,7 @@
                     </table>
                 </div>
                 <nav class="pager" id="serverPager" aria-label="Server files pages"></nav>
-                <p class="note">Only files inside PD or property_document folders are counted. The date filter uses each file's last modified date. The list refreshes every 30 seconds.</p>
+                <p class="note">Folders counts PD, property_document and complete_property_file folders, including empty ones. Files counts actual files inside them and their subfolders. Dates use each item's last modified date. The list refreshes every 30 seconds.</p>
             </div>
         </section>
 
@@ -1001,6 +1001,7 @@
                 'uploaded'        => $filesUploadedCount,
                 'remaining'       => $filesRemainingCount,
                 'server'          => $serverFilesCount,
+                'actual'          => $plotFilesCount,
                 'serverPlots'     => $serverPlotFoldersCount,
                 'serverToday'     => $serverTodayCount,
                 'serverYesterday' => $serverYesterdayCount,
@@ -1100,6 +1101,7 @@
         ===================================================== */
         const store = {
             filesTotal: num(D.files.server),
+            serverActualFiles: num(D.files.actual),
             serverToday: num(D.files.serverToday),
             serverYesterday: num(D.files.serverYesterday),
             serverPlots: num(D.files.serverPlots),
@@ -1362,6 +1364,7 @@
                 }
 
                 setStat('filesTotal', res.total_files);
+                setStat('serverActualFiles', res.actual_files);
                 setStat('serverPlots', res.total_plots);
                 setStat('serverToday', res.today_files);
                 setStat('serverYesterday', res.yesterday_files);

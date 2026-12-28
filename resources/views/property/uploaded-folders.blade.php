@@ -9,7 +9,7 @@
         <section class="bm-card">
             <div class="bm-body">
                 <div class="d-flex flex-wrap align-items-center mb-3" style="gap:12px"><button type="button" id="folderUp" class="bm-back">← Back to folders</button><span id="folderLocation" style="font-size:12px;color:#718393;overflow-wrap:anywhere">PD, property_document and complete_property_file</span></div>
-                <div class="table-responsive"><table id="uploadedFoldersTable" class="table uf-folder-table" style="width:100%"><thead><tr><th>Name</th><th>Location</th><th>Type</th><th>Action</th></tr></thead><tbody id="folderRows" aria-live="polite"></tbody></table></div>
+                <div class="table-responsive"><table id="uploadedFoldersTable" class="table uf-folder-table" style="width:100%"><thead><tr><th>#</th><th>Location</th><th>Type</th><th>Action</th></tr></thead><tbody id="folderRows" aria-live="polite"></tbody></table></div>
 
             </div>
         </section>
@@ -35,14 +35,14 @@
         const safe=$.fn.dataTable.render.text();
         const table=$('#uploadedFoldersTable').DataTable({
             processing:true,serverSide:true,deferRender:true,autoWidth:false,
-            pageLength:25,lengthMenu:[10,25,50,100],searchDelay:350,order:[[0,'asc']],
+            pageLength:10,lengthMenu:[10,25,50,100],searchDelay:350,order:[[1,'asc']],
             ajax:{url:@json(route('sectors.uploadedFiles',['sector'=>$sectorId])),data:function(data){
                 data.documents_only=1;data.path=path;
                 const blockIds=@json($blockIds),heading=@json($headingId);
                 if(blockIds)data.block_ids=blockIds;if(heading)data.heading=heading;
             }},
             columns:[
-                {data:'name',render:safe},
+                {data:'number',orderable:false,searchable:false},
                 {data:'path',className:'folder-location',render:safe},
                 {data:'is_file',render:function(value){return value?'File':'Folder';}},
                 {data:null,orderable:false,searchable:false,defaultContent:'',createdCell:function(cell,value,item){

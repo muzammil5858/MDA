@@ -1019,7 +1019,7 @@ class QAController extends Controller
         if ($name === 'mujahidtownphaseii') $prefixes[] = ['mujahidtown', 'ii'];
         if ($name === 'azizpurhousingscheme') $prefixes[] = ['azizpur', 'kangrah'];
         $locality = str_replace(['housingscheme', 'housing', 'scheme'], '', $name);
-        $aliases = ['kangrah'=>['kangrah'], 'kohistan'=>['kohistan'], 'mohri'=>['mohri'],
+        $aliases = ['kangrah'=>['kangrah'], 'kangrahchitarpari'=>['kangrah'], 'kohistan'=>['kohistan'], 'mohri'=>['mohri'],
             'kharoota'=>['kharoota','kahroota'], 'kahroota'=>['kharoota','kahroota']];
         foreach ($aliases[$locality] ?? [] as $folder) $prefixes[] = ['azizpur', $folder];
         if (preg_match('/^mujahidtown(?:phase|ph|part)?(ii|i|2|1)(ali|umer|umar|usman)$/', $name, $match)) {
@@ -1153,6 +1153,19 @@ class QAController extends Controller
         $path = trim($data['path'] ?? '', '/');
         abort_if(str_contains($path, '..') || str_contains($path, '\\'), 422);
         $inventory = $this->serverInventory();
+        // Mark ancestors once; do not scan every file again for each document folder.
+        $nonEmptyFolders = [];
+        if ($documentsOnly) foreach ($inventory['files'] as $file) {
+            if (empty($file['is_file'])) continue;
+            $parent = dirname(str_replace('\\', '/', $file['path']));
+            while ($parent !== '.' && $parent !== '') {
+                if (isset($nonEmptyFolders[$parent])) break;
+                $nonEmptyFolders[$parent] = true;
+                $next = dirname($parent);
+                if ($next === $parent) break;
+                $parent = $next;
+            }
+        }
         $rows = []; $validPath = $path === '';
         foreach ($inventory['folders']->concat($inventory['files']->filter(fn ($file) => !empty($file['is_file']))) as $item) {
             $parts = explode('/', str_replace('\\', '/', $item['path']));
@@ -1183,12 +1196,12 @@ class QAController extends Controller
             } else $relative = implode('/', $tail);
             if ($relative === '' || str_contains($relative, '/')) continue;
             $isFile = !empty($item['is_file']);
-            $rows[$itemPath] = ['name'=>$item['name'], 'path'=>$itemPath, 'is_file'=>$isFile,
+            $rows[$itemPath] = ['name'=>$item['name'], 'path'=>$itemPath, 'is_file'=>$isFile, 'has_files'=>$isFile || isset($nonEmptyFolders[$itemPath]),
                 'url'=>$isFile ? route('file.viewer', ['path'=>$itemPath]) : null,
                 'modified'=>$item['modified'] ?? null];
         }
         abort_unless($validPath, 404);
-        $rows = collect($rows)->sort(fn ($a,$b) => ($a['is_file'] <=> $b['is_file']) ?: strnatcasecmp($a['name'],$b['name']))->values();
+        $rows = collect($rows)->sort(fn ($a,$b) => ($documentsOnly ? ($b['has_files'] <=> $a['has_files']) : 0) ?: ($a['is_file'] <=> $b['is_file']) ?: strnatcasecmp($a['name'],$b['name']))->values();
         if ($request->has('draw')) {
             $total = $rows->count();
             $search = mb_strtolower(trim((string) $request->input('search.value', '')));
@@ -1198,12 +1211,14 @@ class QAController extends Controller
             $filtered = $rows->count();
             $field = [0=>'name',1=>'path',2=>'is_file'][(int) $request->input('order.0.column', 0)] ?? 'name';
             $direction = $request->input('order.0.dir', 'asc') === 'desc' ? -1 : 1;
-            $rows = $rows->sort(function ($a,$b) use ($field,$direction) {
+            $rows = $rows->sort(function ($a,$b) use ($field,$direction,$documentsOnly) {
+                if ($documentsOnly && $a['has_files'] !== $b['has_files']) return $b['has_files'] <=> $a['has_files'];
                 $result = $field === 'is_file' ? ($a[$field] <=> $b[$field]) : strnatcasecmp($a[$field], $b[$field]);
                 return $direction * $result ?: strnatcasecmp($a['path'], $b['path']);
             })->values();
             return response()->json(['draw'=>(int) $data['draw'], 'recordsTotal'=>$total, 'recordsFiltered'=>$filtered,
-                'data'=>$rows->slice((int) ($data['start'] ?? 0), (int) ($data['length'] ?? 25))->values()]);
+                'data'=>$rows->slice((int) ($data['start'] ?? 0), (int) ($data['length'] ?? 25))->values()
+                    ->map(fn ($row,$index) => array_merge($row, ['number'=>(int) ($data['start'] ?? 0)+$index+1]))]);
         }
         $page = (int) ($data['page'] ?? 1);
         return response()->json(['data'=>$rows->forPage($page,25)->values(), 'total'=>$rows->count(), 'page'=>$page, 'path'=>$path]);
@@ -1939,7 +1954,7 @@ class QAController extends Controller
         return strtolower(dirname(implode('/', $parts)));
     }
 
-    /** Sirf PD / property_document / complete_property_file ki files ke unique plots (documents) ginta hai. */
+    /** Count unique document markers supplied by the caller (plot folders or UF folders). */
     private function countDocuments($files): int
     {
         return $files->where('is_doc', true)->pluck('doc_key')->unique()->count();
@@ -1948,7 +1963,7 @@ class QAController extends Controller
     private function serverInventory(bool $forceRefresh = false): array
     {
         $allowedSectorIds = $this->getUserSectorIds();
-        $cacheKey = 'server_inventory_v5_' . ($allowedSectorIds ? implode('_', $allowedSectorIds) : 'all');
+        $cacheKey = 'server_inventory_v9_' . ($allowedSectorIds ? implode('_', $allowedSectorIds) : 'all');
         if ($forceRefresh) {
             \Illuminate\Support\Facades\Cache::forget($cacheKey);
         }
@@ -2040,30 +2055,18 @@ class QAController extends Controller
             ];
             if ($entry->isDir()) {
                 $folders->push($record);
-                $dirParts = $parts;
-                if (strtolower($dirParts[0] ?? '') === 'mda') {
-                    array_shift($dirParts);
-                }
-                $isMujahidTown = strtolower($dirParts[0] ?? '') === 'mujahid_town';
-                $isPlotFolder = $isMujahidTown
-                    ? str_starts_with(strtolower($entry->getFilename()), 'plot')
-                    : count($dirParts) === 3;
-                if ($isPlotFolder) {
-                    $files->push($record + [
-                        'is_doc' => true,
-                        'doc_key' => strtolower(implode('/', $dirParts)),
-                    ]);
-                }
-                if (in_array(strtolower($entry->getFilename()), self::SERVER_DOC_FOLDERS, true)) {
+                if (in_array(strtolower(trim($entry->getFilename())), self::SERVER_DOC_FOLDERS, true)) {
+                    $files->push($record + ['is_doc'=>true, 'doc_key'=>str_replace('\\', '/', $path)]);
                     $docFolderPaths[$path] = $record;
                 }
             } elseif ($entry->isFile()) {
+                $record['is_counted_file'] = false;
                 $dirPath = dirname($path);
                 while ($dirPath !== '.' && $dirPath !== '') {
                     if (isset($docFolderPaths[$dirPath])) {
-                        $plotFilesCount++;
+                        if (!$record['is_counted_file']) $plotFilesCount++;
+                        $record['is_counted_file'] = true;
                         $nonEmptyDocFolderPaths[$dirPath] = true;
-                        break;
                     }
                     $parentDir = dirname($dirPath);
                     if ($parentDir === $dirPath) break;
@@ -2175,13 +2178,14 @@ class QAController extends Controller
         foreach ($files as $file) {
             $bySector[$file['sector']][] = $file;
             $parent = dirname($file['path']);
-            $directFiles[$parent][] = $file;
+            if (!empty($file['is_file'])) $directFiles[$parent][] = $file;
+            if (!empty($file['is_doc'])) $parent = $file['path'];
             while ($parent !== '.' && $parent !== '') {
                 if (!isset($stats[$parent])) {
                     $stats[$parent] = ['items' => 0, 'files' => 0, 'documents' => []];
                 }
                 $stats[$parent]['items']++;
-                if (!empty($file['is_file'])) $stats[$parent]['files']++;
+                if (!empty($file['is_counted_file'])) $stats[$parent]['files']++;
                 if (!empty($file['is_doc'])) $stats[$parent]['documents'][$file['doc_key']] = true;
                 $next = dirname($parent);
                 if ($next === $parent) break;
@@ -2210,7 +2214,7 @@ class QAController extends Controller
         $term = $normalise($search);
         $path = trim($validated['path'] ?? '', '/');
         abort_if(str_contains($path, '..') || str_contains($path, '\\'), 422);
-        ['files' => $files, 'folders' => $folders, 'sectors' => $sectors] = $this->serverInventory();
+        ['files' => $files, 'folders' => $folders, 'sectors' => $sectors, 'plot_files_count'=>$actualFilesTotal] = $this->serverInventory();
         $totalFiles = $this->countDocuments($files);
         $todayKey = now('Asia/Karachi')->toDateString();
         $yesterdayKey = now('Asia/Karachi')->subDay()->toDateString();
@@ -2260,8 +2264,8 @@ class QAController extends Controller
                     'sector_id' => $sector->id,
                     'modified' => $sectorFiles->max('modified'),
                     'directory' => true,
-                    'folders' => array_sum(array_map(fn ($root) => count($browse['children'][$root] ?? []), $sectorRootPaths)),
-                    'files' => $this->countDocuments($sectorFiles),
+                    'folders' => $this->countDocuments($sectorFiles),
+                    'files' => $sectorFiles->where('is_counted_file', true)->count(),
                     'url' => null,
                 ]);
             }
@@ -2277,8 +2281,8 @@ class QAController extends Controller
                     $parts = explode('/', $folder['path']);
                     if (strtolower($parts[0] ?? '') === 'mda') array_shift($parts);
                     $entries->push($folder + [
-                        'directory'=>true, 'folders'=>count($browse['children'][$folder['path']] ?? []),
-                        'files'=>count($parts) === 2 ? $stat['documents'] : ($stat['files'] ?? 0), 'url'=>null,
+                        'directory'=>true, 'folders'=>$stat['documents'],
+                        'files'=>$stat['files'] ?? 0, 'url'=>null,
                     ]);
                 }
             }
@@ -2315,8 +2319,8 @@ class QAController extends Controller
                     if ($hasFilters && !$stat['items']) continue;
                     $entries->push($folder + [
                         'directory' => true,
-                        'folders' => count($browse['children'][$folder['path']] ?? []),
-                        'files' => $virtualSector ? $stat['documents'] : $stat['files'],
+                        'folders' => $stat['documents'],
+                        'files' => $stat['files'],
                         'url' => null,
                     ]);
                 }
@@ -2340,6 +2344,7 @@ class QAController extends Controller
             'display_path' => $displayPath,
             'parent' => $parent,
             'total_files' => $totalFiles,
+            'actual_files' => $actualFilesTotal,
             'today_files' => $todayFiles,
             'yesterday_files' => $yesterdayFiles,
             'total_plots' => $this->countPlotFolders($folders, $selected),
