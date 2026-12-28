@@ -719,12 +719,12 @@
                 <p id="serverError" class="field-error" role="alert"></p>
                 <div class="table-wrap">
                     <table class="table table--md">
-                        <thead><tr><th class="text-start">Name</th><th>Sector</th><th>Type</th><th>Folders</th><th>Files</th><th>Last modified</th><th>Action</th></tr></thead>
+                        <thead><tr><th class="text-start">Name</th><th>Sector</th><th>Type</th><th>Files</th><th>Last modified</th><th>Action</th></tr></thead>
                         <tbody id="serverBody"></tbody>
                     </table>
                 </div>
                 <nav class="pager" id="serverPager" aria-label="Server files pages"></nav>
-                <p class="note">Folders counts PD, property_document and complete_property_file folders, including empty ones. Files counts actual files inside them and their subfolders. Dates use each item's last modified date. The list refreshes every 30 seconds.</p>
+                <p class="note">Folders counts PD, property_document and complete_property_file folders, including empty ones. Files counts each nonempty document folder once. Dates use each item's last modified date. The list refreshes every 30 seconds.</p>
             </div>
         </section>
 
@@ -1341,7 +1341,6 @@
                         <td class="text-start"><i class="bi ${icon}"></i> ${name}</td>
                         <td>${esc(row.sector)}</td>
                         <td>${row.directory ? 'Folder' : 'File'}</td>
-                        <td>${row.directory ? nf(row.folders) : '&mdash;'}</td>
                         <td>${row.directory ? nf(row.files) : '&mdash;'}</td>
                         <td>${shortDate(row.modified)}</td>
                         <td>${action}</td>

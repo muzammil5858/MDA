@@ -1017,7 +1017,7 @@ class QAController extends Controller
         $name = $prefixes[0][0];
         if ($name === 'mujahidtownphasei') $prefixes[] = ['mujahidtown', 'i'];
         if ($name === 'mujahidtownphaseii') $prefixes[] = ['mujahidtown', 'ii'];
-        if ($name === 'azizpurhousingscheme') $prefixes[] = ['azizpur', 'kangrah'];
+        if ($name === 'azizpurhousingscheme') $prefixes[] = ['azizpur', 'kharoota'];
         $locality = str_replace(['housingscheme', 'housing', 'scheme'], '', $name);
         $aliases = ['kangrah'=>['kangrah'], 'kangrahchitarpari'=>['kangrah'], 'kohistan'=>['kohistan'], 'mohri'=>['mohri'],
             'kharoota'=>['kharoota','kahroota'], 'kahroota'=>['kharoota','kahroota']];
@@ -1201,6 +1201,12 @@ class QAController extends Controller
                 'modified'=>$item['modified'] ?? null];
         }
         abort_unless($validPath, 404);
+        $seenFile = false;
+        $rows = array_filter($rows, function ($row) use (&$seenFile) {
+            if (!$row['is_file']) return true;
+            if ($seenFile) return false;
+            return $seenFile = true;
+        });
         $rows = collect($rows)->sort(fn ($a,$b) => ($documentsOnly ? ($b['has_files'] <=> $a['has_files']) : 0) ?: ($a['is_file'] <=> $b['is_file']) ?: strnatcasecmp($a['name'],$b['name']))->values();
         if ($request->has('draw')) {
             $total = $rows->count();
@@ -1963,7 +1969,7 @@ class QAController extends Controller
     private function serverInventory(bool $forceRefresh = false): array
     {
         $allowedSectorIds = $this->getUserSectorIds();
-        $cacheKey = 'server_inventory_v9_' . ($allowedSectorIds ? implode('_', $allowedSectorIds) : 'all');
+        $cacheKey = 'server_inventory_v11_' . ($allowedSectorIds ? implode('_', $allowedSectorIds) : 'all');
         if ($forceRefresh) {
             \Illuminate\Support\Facades\Cache::forget($cacheKey);
         }
@@ -2080,6 +2086,12 @@ class QAController extends Controller
             }
         }
 
+        $plotFilesCount = count($nonEmptyDocFolderPaths);
+        $files = $files->map(function ($record) use ($nonEmptyDocFolderPaths) {
+            if (!empty($record['is_doc'])) $record['has_files'] = isset($nonEmptyDocFolderPaths[$record['path']]);
+            return $record;
+        });
+
         // File Manager selection refers to physical top-level folders, not nested DB sectors.
         // Keep database sector IDs for access checks while browsing all descendants under one root.
         $rootLabels = [];
@@ -2178,14 +2190,14 @@ class QAController extends Controller
         foreach ($files as $file) {
             $bySector[$file['sector']][] = $file;
             $parent = dirname($file['path']);
-            if (!empty($file['is_file'])) $directFiles[$parent][] = $file;
+            if (!empty($file['is_file']) && empty($directFiles[$parent])) $directFiles[$parent][] = $file;
             if (!empty($file['is_doc'])) $parent = $file['path'];
             while ($parent !== '.' && $parent !== '') {
                 if (!isset($stats[$parent])) {
                     $stats[$parent] = ['items' => 0, 'files' => 0, 'documents' => []];
                 }
                 $stats[$parent]['items']++;
-                if (!empty($file['is_counted_file'])) $stats[$parent]['files']++;
+                if (!empty($file['is_doc']) && !empty($file['has_files'])) $stats[$parent]['files']++;
                 if (!empty($file['is_doc'])) $stats[$parent]['documents'][$file['doc_key']] = true;
                 $next = dirname($parent);
                 if ($next === $parent) break;
@@ -2265,7 +2277,7 @@ class QAController extends Controller
                     'modified' => $sectorFiles->max('modified'),
                     'directory' => true,
                     'folders' => $this->countDocuments($sectorFiles),
-                    'files' => $sectorFiles->where('is_counted_file', true)->count(),
+                    'files' => $sectorFiles->where('is_doc', true)->where('has_files', true)->count(),
                     'url' => null,
                 ]);
             }

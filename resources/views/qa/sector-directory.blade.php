@@ -10,6 +10,9 @@
     @endif
 
     <style>
+        .sector-directory .card-stat.tp,.sector-directory .summary-card.tp,.sector-directory .directory-card-action,.sector-directory .color-legend-item:has(.tp){display:none!important}
+        .sector-directory .card-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+
         .sector-directory { background:#f3f7fa; border:1px solid #dce6ee; border-radius:20px; padding:28px; color:#193449; margin:16px auto 28px; max-width:1600px; min-height:65vh; }
         .sector-directory * { box-sizing:border-box; }
 
